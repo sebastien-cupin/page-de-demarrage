@@ -2129,6 +2129,7 @@ try {
     a.addEventListener("click", function (e) {
       if (config.submenuEnabled && link.subs && link.subs.length) {
         e.preventDefault();
+        e.stopPropagation(); /* le clic d'ouverture ne doit pas refermer le panneau aussitôt */
         openSubmenu(link);
       }
     });
@@ -2178,6 +2179,13 @@ try {
   function closeSubmenu() { $("submenu-panel").classList.add("hidden"); }
   $("sm-close").addEventListener("click", closeSubmenu);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSubmenu(); });
+  /* clic à l'extérieur du bandeau = fermer le bandeau */
+  document.addEventListener("click", function (e) {
+    var p = $("submenu-panel");
+    if (p.classList.contains("hidden")) return;
+    if (e.target.closest && e.target.closest("#submenu-panel")) return;
+    closeSubmenu();
+  });
 
   /* ---------- Glisser-déposer des favoris ---------- */
   function clearDropMarks() {
