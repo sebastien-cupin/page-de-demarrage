@@ -1,0 +1,2258 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nouvel onglet</title>
+<script>/* Applique le thème avant le premier rendu pour éviter tout flash */
+try { document.documentElement.classList.toggle("light", !window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) {}
+</script>
+<script>/* Précharge et peint le fond d'écran dès l'analyse du <head> : plus de flash noir au lancement.
+   Le calque #bg prend ensuite le relais (avec voile/flou) sur la même image, déjà en cache. */
+try {
+  var __cfg = JSON.parse(localStorage.getItem("firefox-start-page-config-v1") || "null");
+  /* image mise en cache local (data URL) si disponible, sinon l'URL distante */
+  var __bg = (__cfg && __cfg.backgroundData && __cfg.backgroundDataFor === __cfg.background)
+    ? __cfg.backgroundData
+    : (__cfg && __cfg.background);
+  if (__bg) {
+    var __s = (window.screen && window.screen.width) ? window.screen : { width: 1920, height: 1080 };
+    var __dpr = window.devicePixelRatio || 1;
+    var __w = Math.min(Math.round(__s.width * __dpr), 4096), __h = Math.min(Math.round(__s.height * __dpr), 4096);
+    if (/images\.unsplash\.com\//.test(__bg) && /[?&]w=\d+/.test(__bg)) {
+      __bg = __bg.replace(/([?&])w=\d+/, "$1w=" + __w).replace(/([?&])h=\d+/, "$1h=" + __h);
+    } else if (/picsum\.photos\/id\/\d+\/\d+\/\d+/.test(__bg)) {
+      __bg = __bg.replace(/(picsum\.photos\/id\/\d+)\/\d+\/\d+/, "$1/" + __w + "/" + __h);
+    }
+    var __l = document.createElement("link");
+    __l.rel = "preload"; __l.as = "image"; __l.href = __bg;
+    document.head.appendChild(__l);
+    var __veil = (__cfg.veil == null ? 35 : __cfg.veil) / 100;
+    var __st = document.createElement("style");
+    __st.textContent = 'body{background-image:url("' + __bg.replace(/"/g, "%22") + '") !important;background-size:cover;background-position:center;background-attachment:fixed;}'
+      + '#veil{opacity:' + __veil + ' !important;}';
+    document.head.appendChild(__st);
+  }
+} catch (e) {}
+</script>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+<style>
+  :root {
+    --accent: #ff7a18;
+    --accent-2: #ffb347;
+    --panel: rgba(20, 22, 30, 0.82);
+    --panel-border: rgba(255, 255, 255, 0.10);
+    --text: #f2f3f5;
+    --text-dim: rgba(242, 243, 245, 0.55);
+    --panel-strong: rgba(18, 20, 28, 0.97);
+    --shadow: rgba(0, 0, 0, 0.55);
+    --ring: 255, 122, 24; /* contour du champ de recherche : orange par défaut, remplacé par la couleur dominante du fond */
+  }
+  /* Thème clair (quand Windows est en mode clair) */
+  html.light {
+    --panel: rgba(255, 255, 255, 0.72);
+    --panel-border: rgba(15, 17, 26, 0.14);
+    --text: #1c1e26;
+    --text-dim: rgba(28, 30, 38, 0.62);
+    --panel-strong: rgba(255, 255, 255, 0.96);
+    --shadow: rgba(255, 255, 255, 0.6);
+  }
+  html.light .bm-tile { background: rgba(255, 255, 255, 0.55); } /* tuiles plus transparentes en thème clair aussi */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow-x: hidden; } /* aucun débordement horizontal possible */
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    color: var(--text);
+    background: #14161e;
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    transition: background-image 0.4s ease;
+  }
+  /* Voile sombre pour garder le texte lisible quel que soit le fond */
+  /* Calque dédié au fond d'écran (pour pouvoir flouter/saturer le fond seul) + voile réglable */
+  #bg {
+    position: fixed;
+    inset: -24px; /* marge anti-bords transparents quand le flou est actif */
+    background-size: cover;
+    background-position: center;
+    z-index: 0;
+    transition: background-image 0.4s ease, filter 0.25s ease;
+  }
+  #veil {
+    position: fixed;
+    inset: 0;
+    background: #0a0b10;
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 0;
+  }
+  html.light #veil { background: #ffffff; }
+  html.light body { background: #e8eaf0; }
+  /* Ombres de texte adaptées au thème clair */
+  html.light #clock { text-shadow: 0 4px 24px var(--shadow); }
+  html.light #date { text-shadow: 0 2px 10px var(--shadow); }
+
+  html.light .bm-name { text-shadow: 0 1px 4px var(--shadow); }
+
+  main {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 34px;
+    padding: 40px 24px 80px;
+  }
+
+  /* ---------- Horloge ---------- */
+  .clock-block { text-align: center; user-select: none; }
+  #clock {
+    font-size: clamp(56px, 9vw, 96px);
+    font-weight: 700;
+    letter-spacing: 2px;
+    line-height: 1;
+    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
+    font-variant-numeric: tabular-nums;
+  }
+  #date {
+    margin-top: 8px;
+    font-size: clamp(15px, 2vw, 20px);
+    color: var(--text-dim);
+    text-transform: capitalize;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  }
+
+  /* ---------- Barre de recherche ---------- */
+  .search-wrap {
+    display: flex;
+    align-items: center;
+    width: min(620px, 92vw);
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 999px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+    padding: 6px 8px 6px 22px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .search-wrap:focus-within {
+    border-color: rgba(var(--ring), 0.65);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35), 0 0 0 3px rgba(var(--ring), 0.18);
+  }
+  #search-input {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 17px;
+    padding: 12px 10px;
+  }
+  #search-input::placeholder { color: var(--text-dim); }
+  #engine-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 9px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s;
+  }
+  #engine-toggle:hover { background: rgba(255, 255, 255, 0.14); }
+  #engine-toggle .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .dot.ddg { background: #de5833; }
+  .dot.mistral { background: var(--accent); }
+  .dot.wikipedia { background: #3366cc; }
+  .dot.cnrtl { background: #cc2233; }
+  #search-submit {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--panel-border);
+    color: var(--text-dim);
+    border-radius: 999px;
+    width: 42px; height: 42px;
+    font-size: 17px;
+    cursor: pointer;
+    margin-left: 4px;
+    transition: color 0.15s, background 0.15s, transform 0.12s;
+  }
+  #search-submit:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.14);
+    transform: scale(1.05);
+  }
+  html.light #search-submit { background: rgba(15, 17, 26, 0.06); }
+  html.light #search-submit:hover { background: rgba(15, 17, 26, 0.12); }
+
+  /* ---------- Marque-pages ---------- */
+  #bookmarks { width: min(920px, 94vw); }
+  body.text-mode #bookmarks { width: min(var(--tmw, 97vw), calc(100vw - 24px)); } /* mode noms seuls : largeur réglable dans ⚙, sans jamais dépasser l'écran */
+  /* Barre de pilules de catégories, côte à côte */
+  .bm-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .bm-tab {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--text-dim);
+    background: rgba(var(--tab-c, 200, 200, 200), 0.16);  /* teinte de la couleur de la catégorie */
+    border: 1px solid rgba(var(--tab-c, 200, 200, 200), 0.5);
+    border-radius: 999px;
+    padding: 4px 12px;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: color 0.15s, background 0.15s, border-color 0.15s;
+  }
+  .bm-tab:hover { color: var(--text); background: rgba(var(--tab-c, 200, 200, 200), 0.28); }
+  .bm-tab.active {
+    color: var(--text);
+    border-color: rgba(var(--tab-c, 200, 200, 200), 0.95);
+    background: rgba(var(--tab-c, 200, 200, 200), 0.36);
+  }
+  /* Catégorie épinglée (Favoris) : toujours visible sous la recherche */
+  .bm-pinned { margin-bottom: 24px; }
+  .bm-pinned-label {
+    display: inline-block;
+    margin-bottom: 12px;
+    cursor: default;
+    color: var(--text);
+    border-color: rgba(255, 70, 70, 0.95);   /* rouge un peu plus soutenu */
+    background: rgba(255, 70, 70, 0.30);
+  }
+  .bm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 8px;
+  }
+  .bm-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-decoration: none;
+    color: var(--text);
+    background: rgba(20, 22, 30, 0.64); /* noir des tuiles atténué, un peu transparent */
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 8px 4px 7px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: transform 0.15s, background 0.15s, border-color 0.15s;
+    position: relative;
+  }
+  .bm-tile:hover {
+    transform: translateY(-3px);
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .bm-tile.dragging { opacity: 0.35; }
+  .bm-tile.drop-target, .bm-tab.drop-target {
+    outline: 2px solid rgba(var(--ring), 0.9);
+    outline-offset: 2px;
+  }
+  .bm-icon {
+    width: 32px; height: 32px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  .bm-name {
+    font-size: 11px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+  }
+  .bm-icon-img {
+    width: 32px; height: 32px;
+    border-radius: 9px;
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.92);
+    padding: 3px; /* icône plus grande dans le fond blanc */
+    box-sizing: border-box;
+  }
+  .bm-admin-fav {
+    width: 16px; height: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.9);
+    flex: none;
+  }
+
+  /* ---------- Boutons discrets en coin ---------- */
+  .corner-btn {
+    position: fixed;
+    bottom: 18px;
+    z-index: 50;
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--panel-border);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 19px;
+    cursor: pointer;
+    opacity: 0.8;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: opacity 0.2s, transform 0.2s, color 0.2s;
+  }
+  #config-btn { right: 18px; }
+  #random-bg-btn { right: 66px; }
+  #config-btn:hover { opacity: 1; color: var(--text); transform: rotate(40deg); }
+  #random-bg-btn:hover { opacity: 1; color: var(--text); transform: rotate(-15deg) scale(1.08); }
+  #weather-btn { right: 114px; }
+
+  /* ---------- Widget météo ---------- */
+  #weather {
+    position: fixed;
+    top: 18px; left: 18px;
+    z-index: 40;
+    min-width: 240px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    padding: 10px 14px 12px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  #weather.hidden { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+  .weather-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--text-dim); margin-bottom: 6px;
+  }
+  #weather-hide {
+    background: none; border: none; color: var(--text-dim);
+    cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 6px;
+  }
+  #weather-hide:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+  .weather-city { padding: 4px 0; }
+  .w-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+  .w-emoji { font-size: 19px; }
+  .w-temp { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .w-sub { font-size: 11.5px; color: var(--text-dim); padding-left: 27px; }
+  .w-emoji-link { text-decoration: none; font-size: 19px; line-height: 1; display: inline-block; transition: transform 0.15s; }
+  .w-emoji-link:hover { transform: scale(1.2); }
+  .w-dots { display: flex; gap: 6px; justify-content: center; margin-top: 8px; }
+  .w-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    border: none; padding: 0; cursor: pointer;
+    background: var(--text-dim); opacity: 0.5;
+    transition: background 0.15s, opacity 0.15s;
+  }
+  .w-dot.active { background: var(--accent); opacity: 1; }
+
+  /* ---------- Unsplash ---------- */
+  .unsplash-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .unsplash-item {
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: pointer;
+    padding: 0;
+    background: none;
+    aspect-ratio: 1;
+    transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+  }
+  .unsplash-item:hover {
+    transform: scale(1.05);
+    border-color: rgba(255, 122, 24, 0.7);
+  }
+  .unsplash-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #unsplash-status { min-height: 16px; margin-top: 8px; }
+  #unsplash-credit a { color: var(--accent-2); }
+
+  /* ---------- Panneau de configuration ---------- */
+  #config-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 6, 10, 0.55);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  #config-overlay.open { opacity: 1; pointer-events: auto; }
+  #config-panel {
+    position: fixed;
+    top: 0; right: 0;
+    height: 100%;
+    width: min(430px, 100vw);
+    background: var(--panel-strong);
+    border-left: 1px solid var(--panel-border);
+    z-index: 100;
+    transform: translateX(105%);
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0.35, 1);
+    display: flex;
+    flex-direction: column;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+  #config-panel.open { transform: translateX(0); }
+  .cfg-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 22px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .cfg-header h1 { font-size: 18px; font-weight: 700; }
+  #config-close {
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 22px;
+    cursor: pointer;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 8px;
+  }
+  #config-close:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+  .cfg-body { padding: 20px 22px 30px; overflow-y: auto; flex: 1; }
+  .cfg-section { margin-bottom: 28px; }
+  .cfg-section h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+  }
+  /* Éditeur des lieux météo */
+  .ws-row, .ws-add { display: flex; gap: 4px; margin: 4px 0; flex-wrap: wrap; align-items: center; }
+  .ws-row input, .ws-add input {
+    flex: none;
+    padding: 6px 8px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+  .ws-name, #ws-add-name { width: 120px; }
+  .ws-lat, .ws-lon, #ws-add-lat, #ws-add-lon { width: 60px; }
+  .ws-meteo, #ws-add-meteo { flex: 1; min-width: 120px; }
+  .ws-del { flex: none; }
+  .cfg-hint { font-size: 11px; color: var(--text-dim); margin-top: 6px; }
+  .tmw-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; } /* en classe (pas inline) pour que l'accordéon puisse masquer la ligne quand la section est repliée */
+  /* Mode "noms seuls" : plus de cadres sombres, le nom devient le lien, contrasté selon le fond */
+  body.text-mode .bm-tile { background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 4px 10px; }
+  body.text-mode .bm-tile:hover { background: rgba(128, 128, 128, 0.18); border-color: transparent; transform: none; }
+  body.text-mode .bm-icon, body.text-mode .bm-icon-img { display: none; }
+  body.text-mode .bm-name {
+    display: block !important;
+    font-size: 17px; /* noms plus grands en mode texte */
+    font-weight: 700;
+    color: var(--text);
+    white-space: normal; /* pas de troncage : le nom passe à la ligne */
+    overflow: visible;
+    text-overflow: unset;
+    text-align: center;
+  }
+  body.text-mode .bm-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 16px; justify-items: stretch; } /* noms étalés sur la largeur, sans chevauchement */
+  body.text-mode .bm-tile { min-width: 0; overflow: hidden; }
+  body.text-mode .bm-name { overflow-wrap: break-word; word-break: break-word; max-width: 100%; }
+  html.bg-dark body.text-mode .bm-name { color: #f4f5f7; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.8); }
+  html.bg-light body.text-mode .bm-name { color: #171a21; text-shadow: 0 1px 6px rgba(255, 255, 255, 0.9), 0 0 2px rgba(255, 255, 255, 0.8); }
+  /* Sections du panneau config en sous-menus repliables */
+  .cfg-section h2 { cursor: pointer; user-select: none; }
+  .cfg-section h2::before { content: "▸ "; }
+  .cfg-section.open h2::before { content: "▾ "; }
+  .cfg-section:not(.open) > *:not(h2) { display: none; }
+  .cfg-row { display: flex; gap: 10px; margin-bottom: 10px; }
+  .cfg-row input[type="text"], .cfg-row input[type="url"], .cfg-row select {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 14px;
+    outline: none;
+    min-width: 0;
+  }
+  .cfg-row input:focus, .cfg-row select:focus { border-color: rgba(255, 122, 24, 0.6); }
+  .cfg-row select option { background: #14161e; }
+  html.light .cfg-row select option { background: #ffffff; color: #1c1e26; }
+  html.light .cfg-row input[type="text"],
+  html.light .cfg-row input[type="url"] {
+    background: rgba(15, 17, 26, 0.05);
+    color: var(--text);
+  }
+  .btn {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border: none;
+    color: #1a1206;
+    font-weight: 700;
+    font-size: 13.5px;
+    border-radius: 10px;
+    padding: 10px 16px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: filter 0.15s;
+  }
+  .btn:hover { filter: brightness(1.12); }
+  .btn.ghost {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    border: 1px solid var(--panel-border);
+    font-weight: 600;
+  }
+  .btn.ghost:hover { background: rgba(255, 255, 255, 0.15); }
+  .btn.danger {
+    background: rgba(255, 80, 80, 0.12);
+    color: #ff7b7b;
+    border: 1px solid rgba(255, 80, 80, 0.3);
+    font-weight: 600;
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+  .btn.danger:hover { background: rgba(255, 80, 80, 0.22); }
+  .radio-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .radio-line:hover { background: rgba(255, 255, 255, 0.05); }
+  .radio-line.selected { border-color: rgba(255, 122, 24, 0.7); background: rgba(255, 122, 24, 0.08); }
+  .radio-line input { accent-color: var(--accent); }
+  #bg-preview {
+    width: 100%;
+    height: 90px;
+    border-radius: 10px;
+    border: 1px dashed var(--panel-border);
+    background-size: cover;
+    background-position: center;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    font-size: 13px;
+  }
+  .bm-admin-cat {
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .bm-admin-cat .cat-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 8px;
+  }
+  .bm-admin-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-dim);
+    padding: 5px 2px;
+  }
+  .bm-admin-link .url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.7; }
+  .cfg-hint { font-size: 12.5px; color: var(--text-dim); margin-top: 6px; line-height: 1.5; }
+  .cfg-slider { margin: 14px 0; }
+  .cfg-slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13.5px;
+    margin-bottom: 6px;
+  }
+  .cfg-slider-head span:last-child { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .cfg-slider input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--panel-strong);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    padding: 11px 20px;
+    border-radius: 999px;
+    font-size: 14px;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ---------- Menu contextuel personnalisé (clic droit) ---------- */
+  #ctx-menu {
+    position: fixed;
+    z-index: 300;
+    min-width: 250px;
+    background: var(--panel-strong);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 6px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+  #ctx-menu.hidden { display: none; }
+  .ctx-item {
+    display: block; width: 100%; text-align: left;
+    background: none; border: none; cursor: pointer;
+    color: var(--text); font-size: 13.5px; font-family: inherit;
+    padding: 8px 10px; border-radius: 8px;
+  }
+  .ctx-item:hover { background: rgba(255, 122, 24, 0.16); }
+  .ctx-sep { height: 1px; background: var(--panel-border); margin: 5px 4px; }
+
+  /* ---------- Modale d'édition de favori ---------- */
+  #bm-edit-overlay {
+    position: fixed; inset: 0; z-index: 250;
+    background: rgba(5, 6, 10, 0.55);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #bm-edit-overlay.hidden { display: none; }
+  #bm-edit-modal {
+    width: min(380px, 92vw);
+    background: var(--panel-strong);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 20px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  }
+  #bm-edit-modal h3 { font-size: 16px; margin-bottom: 14px; }
+  #bm-edit-modal input {
+    width: 100%; box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px; color: var(--text);
+    padding: 10px 12px; font-size: 14px; outline: none;
+    margin-bottom: 10px; font-family: inherit;
+  }
+  #bm-edit-modal input:focus { border-color: rgba(255, 122, 24, 0.6); }
+  html.light #bm-edit-modal input { background: rgba(15, 17, 26, 0.05); }
+  .bm-edit-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
+  #cat-edit-overlay {
+    position: fixed; inset: 0; z-index: 250;
+    background: rgba(5, 6, 10, 0.55);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #cat-edit-overlay.hidden { display: none; }
+  #cat-edit-modal {
+    width: min(380px, 92vw);
+    background: var(--panel-strong);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 20px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  }
+  #cat-edit-modal h3 { font-size: 16px; margin-bottom: 14px; }
+  #cat-edit-modal input {
+    width: 100%; box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px; color: var(--text);
+    padding: 10px 12px; font-size: 14px; outline: none;
+    margin-bottom: 10px; font-family: inherit;
+  }
+  #cat-edit-modal input:focus { border-color: rgba(255, 122, 24, 0.6); }
+  html.light #cat-edit-modal input { background: rgba(15, 17, 26, 0.05); }
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+<div id="veil"></div>
+
+<div id="weather">
+  <div class="weather-head"><span>🌦 Météo</span><button id="weather-hide" title="Masquer le widget météo">✕</button></div>
+  <div id="weather-cities"></div>
+  <div class="w-dots" id="weather-dots"></div>
+</div>
+
+<main>
+  <div class="clock-block">
+    <div id="clock">--:--:--</div>
+    <div id="date"></div>
+  </div>
+
+  <form class="search-wrap" id="search-form">
+    <input type="text" id="search-input" placeholder="Rechercher sur le web…" autocomplete="off" autofocus>
+    <button type="button" id="engine-toggle" title="Changer de moteur de recherche">
+      <span id="engine-name"></span>
+    </button>
+    <button type="submit" id="search-submit" title="Rechercher">➤</button>
+  </form>
+
+  <section id="bookmarks">
+    <div class="bm-pinned">
+      <span class="bm-tab bm-pinned-label" id="bm-pinned-label"></span>
+      <div class="bm-grid" id="bm-pinned-grid"></div>
+    </div>
+    <nav class="bm-tabs" id="bm-tabs"></nav>
+    <div class="bm-grid" id="bm-grid"></div>
+  </section>
+</main>
+
+<button id="weather-btn" class="corner-btn" title="Afficher / masquer la météo">🌦️</button>
+<button id="random-bg-btn" class="corner-btn" title="Fond d'écran Unsplash aléatoire">🎲</button>
+<button id="config-btn" class="corner-btn" title="Configurer la page">⚙</button>
+
+<div id="config-overlay"></div>
+<aside id="config-panel" aria-label="Configuration">
+  <div class="cfg-header">
+    <h1>Configuration</h1>
+    <button id="config-close" title="Fermer">✕</button>
+  </div>
+  <div class="cfg-body">
+
+    <div class="cfg-section">
+      <h2>Moteur de recherche</h2>
+      <div id="engine-list"></div>
+    </div>
+
+    <div class="cfg-section">
+      <h2>Widget météo</h2>
+      <label class="radio-line">
+        <input type="checkbox" id="weather-toggle">
+        Afficher le widget météo
+      </label>
+      <label class="radio-line">
+        <input type="checkbox" id="weather-btn-toggle">
+        Bouton 🌦️ en bas à droite (afficher/masquer la météo)
+      </label>
+      <div id="weather-sites"></div>
+      <div class="ws-add">
+        <input id="ws-add-name" placeholder="Ville (ex. Lille)" title="Nom du lieu">
+        <button type="button" id="ws-geocode" title="Chercher les coordonnées de la ville (Open-Meteo)">📍</button>
+        <input id="ws-add-lat" placeholder="lat" title="Latitude">
+        <input id="ws-add-lon" placeholder="lon" title="Longitude">
+        <input id="ws-add-meteo" class="ws-meteo" placeholder="URL Météo-France (optionnel)" title="Lien Météo-France direct (optionnel)">
+        <button type="button" id="ws-add-btn" title="Ajouter ce lieu (max 5)">➕</button>
+      </div>
+      <div class="cfg-hint">Jusqu'à 5 lieux. Cliquez sur la ville du widget (ou sur un point) pour changer de lieu ; l'icône météo ouvre Météo-France.</div>
+    </div>
+
+    <div class="cfg-section">
+      <h2>Favoris</h2>
+      <label class="radio-line">
+        <input type="checkbox" id="bm-names-toggle">
+        Afficher le nom sous les icônes
+      </label>
+      <label class="radio-line">
+        <input type="checkbox" id="bm-textmode-toggle">
+        Noms seuls (sans icônes ni cadres) — cliquer sur le nom ouvre le site
+      </label>
+      <div class="cfg-row tmw-row">
+        <span style="font-size:13px;">Largeur du tableau (mode noms seuls) : <b id="tmw-val">97&nbsp;%</b></span>
+        <input type="range" id="tmw-range" min="50" max="100" step="1" value="97" style="flex:1;min-width:140px;" title="Largeur du tableau de liens en % de l'écran">
+      </div>
+    </div>
+
+    <div class="cfg-section">
+      <h2>Fond d'écran</h2>
+      <label class="radio-line">
+        <input type="checkbox" id="randombg-btn-toggle">
+        Bouton 🎲 en bas à droite (fond d'écran aléatoire)
+      </label>
+      <div id="bg-preview">Aucun fond d'écran</div>
+      <div class="cfg-row">
+        <input type="url" id="bg-url" placeholder="https://… (URL d'une image)">
+        <button type="button" class="btn" id="bg-apply">Appliquer</button>
+      </div>
+      <div class="cfg-row">
+        <button type="button" class="btn ghost" id="bg-upload-btn">📁 Choisir une image locale…</button>
+        <button type="button" class="btn ghost" id="bg-reset">Réinitialiser</button>
+        <input type="file" id="bg-upload" accept="image/*" hidden>
+      </div>
+      <p class="cfg-hint">L'image locale est enregistrée dans le navigateur (limite ~4 Mo). Une URL pointe directement vers l'image en ligne.</p>
+      <div class="cfg-slider">
+        <div class="cfg-slider-head"><span>Voile de lisibilité (0 = fond pleine netteté)</span><span id="veil-val">35 %</span></div>
+        <input type="range" id="veil-range" min="0" max="80" step="1" value="35">
+      </div>
+      <div class="cfg-slider">
+        <div class="cfg-slider-head"><span>Flou d'arrière-plan</span><span id="blur-val">0 px</span></div>
+        <input type="range" id="blur-range" min="0" max="30" step="1" value="0">
+      </div>
+      <div class="cfg-slider">
+        <div class="cfg-slider-head"><span>Saturation du fond</span><span id="sat-val">100 %</span></div>
+        <input type="range" id="sat-range" min="100" max="180" step="1" value="100">
+      </div>
+      <div class="cfg-row">
+        <input type="text" id="unsplash-key" placeholder="Clé API Unsplash (optionnel — unsplash.com/developers)">
+        <button type="button" class="btn ghost" id="unsplash-key-save">Enregistrer</button>
+      </div>
+      <div class="cfg-row">
+        <input type="text" id="unsplash-user" placeholder="Ton pseudo Unsplash (pour TES collections)">
+        <button type="button" class="btn ghost" id="unsplash-user-save">Enregistrer</button>
+      </div>
+      <p class="cfg-hint">Sans clé : galerie et photo aléatoire de vraies photos Unsplash via Picsum. Avec une clé API gratuite : recherche par mot-clé directement sur Unsplash.</p>
+      <div class="cfg-row">
+        <input type="text" id="unsplash-query" placeholder="Rechercher (montagne, océan, ville…)">
+        <button type="button" class="btn" id="unsplash-search">Rechercher</button>
+      </div>
+      <div class="cfg-row">
+        <select id="unsplash-collection"><option value="">Collections Unsplash (papier peint)…</option></select>
+        <button type="button" class="btn ghost" id="unsplash-coll-load">Charger</button>
+      </div>
+      <div class="cfg-row">
+        <button type="button" class="btn ghost" id="unsplash-random">🎲 Photo aléatoire (Unsplash)</button>
+      </div>
+      <div class="cfg-hint" id="unsplash-status"></div>
+      <div class="unsplash-grid" id="unsplash-grid"></div>
+      <p class="cfg-hint" id="unsplash-credit"></p>
+      <p class="cfg-hint" id="screen-info"></p>
+    </div>
+
+    <div class="cfg-section">
+      <h2>Marque-pages</h2>
+      <p class="cfg-hint">La première catégorie (« Favoris ») est épinglée : toujours affichée sous la barre de recherche. Les autres catégories s'affichent en onglets.</p>
+      <div class="cfg-row">
+        <input type="text" id="bm-name" placeholder="Titre">
+        <input type="text" id="bm-url" placeholder="https://…">
+      </div>
+      <div class="cfg-row">
+        <select id="bm-cat"></select>
+        <button type="button" class="btn" id="bm-add">Ajouter</button>
+      </div>
+      <div class="cfg-row">
+        <input type="text" id="cat-name" placeholder="Nouvelle catégorie…">
+        <button type="button" class="btn ghost" id="cat-add">Créer la catégorie</button>
+      </div>
+      <div id="bm-admin"></div>
+    </div>
+
+    <div class="cfg-section">
+      <h2>Sauvegarde des paramètres</h2>
+      <div class="cfg-row">
+        <button type="button" class="btn ghost" id="cfg-export">📥 Exporter (.json)</button>
+        <button type="button" class="btn ghost" id="cfg-import-btn">📤 Importer (.json)…</button>
+        <input type="file" id="cfg-import" accept="application/json,.json" hidden>
+      </div>
+      <p class="cfg-hint">Exporte tous les réglages (moteurs, favoris et catégories, fond d'écran, voile/flou/saturation, météo, collections Unsplash…). Sur l'autre ordinateur : ouvre cette même page, ⚙ → Importer, choisis le fichier — la page se recharge avec ta configuration.</p>
+    </div>
+
+  </div>
+</aside>
+
+<div class="toast" id="toast"></div>
+<div id="ctx-menu" class="hidden"></div>
+
+<div id="bm-edit-overlay" class="hidden">
+  <div id="bm-edit-modal">
+    <h3>✏️ Modifier le favori</h3>
+    <input type="text" id="bm-edit-name" placeholder="Titre">
+    <input type="text" id="bm-edit-url" placeholder="https://…">
+    <div class="bm-edit-actions">
+      <button type="button" class="btn ghost" id="bm-edit-cancel">Annuler</button>
+      <button type="button" class="btn" id="bm-edit-save">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<div id="cat-edit-overlay" class="hidden">
+  <div id="cat-edit-modal">
+    <h3>✏️ Renommer la catégorie</h3>
+    <input type="text" id="cat-edit-name" placeholder="Nom de la catégorie">
+    <div class="bm-edit-actions">
+      <button type="button" class="btn ghost" id="cat-edit-cancel">Annuler</button>
+      <button type="button" class="btn" id="cat-edit-save">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "firefox-start-page-config-v1";
+
+  var ENGINES = {
+    duckduckgo: { label: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
+    mistral:    { label: "Mistral AI",  url: "https://chat.mistral.ai/chat?q=" },
+    wikipedia:  { label: "Wikipédia",   url: "https://fr.wikipedia.org/w/index.php?search=" },
+    cnrtl:      { label: "CNRTL",       url: "https://www.cnrtl.fr/definition/" }
+  };
+  var ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl"];
+
+  var DEFAULTS = {
+    engine: "duckduckgo",
+    background: "",
+    unsplashKey: "",
+    unsplashUser: "",
+    faviconsV5: {}, /* cache des favicons résolus (V2 : ignore l'ancien cache pouvant contenir des placeholders) */
+    veil: 35,
+    blur: 0,
+    saturation: 100,
+    activeCategory: 0,
+    pinnedCategory: 0,
+    hideFavIcons: false,
+    showBmNames: true,
+    displayMode: "icons", /* "icons" = tuiles avec icônes, "text" = noms seuls cliquables sans cadre */
+    textModeWidthPct: 97, /* largeur du tableau de liens en mode "text", en % de la largeur écran */
+    showWeather: true,
+    showWeatherBtn: true,   /* bouton 🌦️ en bas à droite */
+    showRandomBgBtn: true,  /* bouton 🎲 (fond aléatoire) en bas à droite */
+    weatherCity: 0,
+    weatherSites: null, /* tableau de {name, lat, lon, meteo?} — jusqu'à 5 lieux */
+    categories: [
+      { name: "Favoris", links: [
+        { name: "YouTube",  url: "https://www.youtube.com" },
+        { name: "GitHub",   url: "https://github.com" },
+        { name: "Le Chat",  url: "https://chat.mistral.ai" },
+        { name: "Wikipédia", url: "https://www.wikipedia.org" }
+      ]},
+      { name: "Travail", links: [
+        { name: "Gmail",    url: "https://mail.google.com" },
+        { name: "Calendar", url: "https://calendar.google.com" },
+        { name: "Notion",   url: "https://www.notion.so" }
+      ]}
+    ]
+  };
+
+  /* Palette de couleurs des onglets de catégories (pinned = rouge fixe) */
+  var TAB_COLORS = [
+    "66, 133, 244",  /* bleu   */
+    "255, 196, 0",   /* jaune vif  */
+    "34, 214, 96",   /* vert vif   */
+    "170, 102, 255", /* violet */
+    "0, 190, 210",   /* cyan   */
+    "255, 105, 180"  /* rose   */
+  ];
+
+  /* Lieux météo par défaut (migrés dans config.weatherSites au premier chargement) */
+  var DEFAULT_WEATHER_SITES = [
+    { name: "Izel-lès-Hameau", lat: 50.31667, lon: 2.53333, meteo: "https://meteofrance.com/previsions-meteo-france/izel-les-hameau/62690" },
+    { name: "Arras",            lat: 50.29301, lon: 2.78186, meteo: "https://meteofrance.com/previsions-meteo-france/arras/62000" },
+    { name: "Fruges",          lat: 50.51501, lon: 2.13292, meteo: "https://meteofrance.com/previsions-meteo-france/fruges/62310" }
+  ];
+
+  /* ---------- Stockage ---------- */
+  function loadConfig() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULTS));
+      /* fusion avec les défauts : toute nouvelle clé absente de l'ancienne config a sa valeur par défaut */
+      var cfg = Object.assign({}, JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(raw));
+      if (!ENGINES[cfg.engine]) cfg.engine = DEFAULTS.engine;
+      if (!Array.isArray(cfg.categories)) cfg.categories = [];
+      if (!cfg.faviconsV5 || typeof cfg.faviconsV5 !== "object") cfg.faviconsV5 = {};
+      if (!Array.isArray(cfg.weatherSites)) cfg.weatherSites = JSON.parse(JSON.stringify(DEFAULT_WEATHER_SITES));
+      return cfg;
+    } catch (e) {
+      return JSON.parse(JSON.stringify(DEFAULTS));
+    }
+  }
+  var config = loadConfig();
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(config)); }
+    catch (e) {
+      /* quota dépassé (grosse image de fond en cache ?) : on réessaie sans le cache data URL,
+         comme ça les réglages (largeur, etc.) sont quand même persistés */
+      if (config.backgroundData) {
+        var keep = config.backgroundData, keepFor = config.backgroundDataFor;
+        delete config.backgroundData; delete config.backgroundDataFor;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+          toast("Réglages sauvegardés (cache de l'image de fond vidé pour gagner de la place)");
+        } catch (e2) { toast("Espace de stockage insuffisant"); }
+        config.backgroundData = keep; config.backgroundDataFor = keepFor; /* le cache reste actif pour la session */
+      } else {
+        toast("Espace de stockage insuffisant");
+      }
+    }
+  }
+
+  /* ---------- Utilitaires ---------- */
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function normalizeUrl(u) {
+    u = u.trim();
+    if (!u) return "";
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u; /* garde about:, mailto:, etc. */
+    return u;
+  }
+  function tileColor(name) {
+    var palette = ["#ff7a18", "#4f8cff", "#2fbf71", "#a06bff", "#ff5470", "#00b8d9", "#e8b93c", "#7a6bff"];
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return palette[h % palette.length];
+  }
+
+  /* ---------- Favicons ---------- */
+  function domainOf(url) {
+    /* host (et pas hostname) : conserve le port, pour distinguer les applis locales (localhost:8096, localhost:8080…) */
+    try { return new URL(url).host.replace(/^www\./, ""); } catch (e) { return ""; }
+  }
+  /* Icônes connues introuvables dans les bases publiques (chemin hashé, etc.) — en priorité si présentes */
+  var FAVICON_OVERRIDES = {
+    "tchap.gouv.fr": "https://tchap.gouv.fr/vector-icons/180.680c813.png", /* apple-touch-icon 180px (change à chaque déploiement) */
+    "ksuite.infomaniak.com": "https://ksuite.infomaniak.com/favicon.ico",    /* 200 image/x-icon vérifié ; absent des bases DDG/gstatic/Google */
+    "ien-arras-4.dsden62.ac-lille.fr": "https://ien-arras-4.dsden62.ac-lille.fr/wp-content/uploads/sites/23/2023/03/favicon-150x150.png", /* WordPress : vrai favicon uploadé, hors chemins standards */
+    "filesender.renater.fr": "https://filesender.renater.fr/skin/favicon.png", /* 200 image/png vérifié ; favicon.ico racine = HTML */
+    "tribu.phm.education.gouv.fr": "https://tribu.phm.education.gouv.fr/tribu/favicon.ico", /* 200 image/x-icon vérifié ; favicon.ico racine = 302 vers /tribu/ (HTML) */
+    "escola.ac-lille.fr": "https://escola.ac-lille.fr/favicon.ico", /* 200 image/x-icon vérifié = logo OnlyOffice (identique à 235/256 pixels près) ; gstatic renvoie 404 pour ce domaine */
+    "localhost:8096": "https://github.com/jellyfin.png" /* Jellyfin local : icônes servies avec nom hashé (/web/favicon.<hash>.ico) ; logo officiel via l'avatar GitHub de l'org */
+  };
+  function faviconSources(url) {
+    var d = domainOf(url);
+    if (!d) return [];
+    var e = encodeURIComponent(d);
+    var origin = "https://" + d;
+    try { origin = new URL(url).origin; } catch (err0) {} /* conserve le protocole et le port (ex. http://localhost:8096) */
+    var sources = [];
+    /* gstatic d'abord pour les sites https publics : vraie icône si connue, 404 sinon.
+       Ignoré en http (localhost/intranet) : gstatic ne connaît de toute façon pas ces sites. */
+    if (origin.indexOf("https://") === 0) {
+      sources.push("https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=http://" + d + "&size=64");
+    }
+    sources.push(
+      origin + "/favicon.ico",
+      origin + "/favicon.svg",
+      origin + "/favicon.png",
+      origin + "/apple-touch-icon.png",
+      origin + "/favicon-32x32.png",
+      origin + "/favicon-16x16.png"
+      /* DuckDuckGo et Google s2 retirés : ils servent parfois un globe gris en 200 (placeholder),
+         et gstatic + les chemins du site couvrent déjà les vrais favicons. */
+    );
+    /* favicon du dossier de l'URL du favori (ex. appli dans /tribu/) */
+    try {
+      var u = new URL(url);
+      if (u.pathname && u.pathname.length > 1) {
+        var dir = u.pathname.slice(0, u.pathname.lastIndexOf("/") + 1);
+        sources.push(u.origin + dir + "favicon.ico");
+        sources.push(u.origin + dir + "favicon.png");
+      }
+    } catch (err) {}
+    if (FAVICON_OVERRIDES[d]) sources.unshift(FAVICON_OVERRIDES[d]);
+    return sources;
+  }
+  function letterTile(name) {
+    var div = document.createElement("div");
+    div.className = "bm-icon";
+    div.style.background = tileColor(name);
+    div.textContent = name.charAt(0).toUpperCase();
+    return div;
+  }
+  /* Empreintes SHA-256 du globe par défaut servi par gstatic (faviconV2, size=64) : on le rejette */
+  var GLOBE_HASHES = {
+    "3b3f0f84421aecde49c19d39f0de8d032a4d71aa9267d834c69d6187979a5ab6": true,
+    "ddad23f43bf20b82cc65616bad3dc8d233cb3279f9ec41fe25236245844920b9": true,
+    "59bfe9bc385ad69f50793ce4a53397316d7a875a7148a63c16df9b674c6cda64": true, /* placeholder 726 o gstatic (404 ou 200) */
+    "e5db88ea2322863ca17817b99d60006c625a31cff0dad49cf05d3c6d16a75c17": true  /* placeholder 1478 o duckduckgo */
+  };
+  function isGlobePlaceholder(url, cb) {
+    if (url.indexOf("https://t1.gstatic.com/faviconV2") !== 0) { cb(false); return; }
+    var c = window.crypto;
+    if (!c || !c.subtle || !c.subtle.digest) { cb(false); return; }
+    fetch(url)
+      .then(function (r) {
+        if (!r.ok) { cb(true); return null; } /* 404 = placeholder servi quand même : on rejette */
+        return r.arrayBuffer().then(function (buf) {
+          if (buf.byteLength < 1024) { cb(true); return; } /* trop petit = globe par défaut */
+          return c.subtle.digest("SHA-256", buf);
+        });
+      })
+      .then(function (hash) {
+        if (!hash) return;
+        var bytes = new Uint8Array(hash), hex = "";
+        for (var i = 0; i < bytes.length; i++) hex += ("0" + bytes[i].toString(16)).slice(-2);
+        cb(!!GLOBE_HASHES[hex]);
+      })
+      .catch(function () { cb(false); });
+  }
+
+  /* Découvre les icônes déclarées dans le HTML de la page (assets hashés type Jellyfin /web/favicon.<hash>.ico) */
+  function pageIconLinks(pageUrl) {
+    return fetch(pageUrl, { referrerPolicy: "no-referrer" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (html) {
+        var out = [], re = /<link[^>]+>/gi, m;
+        while ((m = re.exec(html))) {
+          var tag = m[0];
+          if (!/rel\s*=\s*["']?(apple-touch-icon|(shortcut\s+)?icon)/i.test(tag)) continue;
+          var h = /href\s*=\s*["']([^"']+)["']/i.exec(tag);
+          if (!h) continue;
+          try { out.push(new URL(h[1], pageUrl).href); } catch (e) {}
+        }
+        return out;
+      })
+      .catch(function () { return []; });
+  }
+  /* Renvoie un <img> favicon : cache par domaine d'abord, chaîne de secours, découverte dans le HTML de la page,
+     1 réessai différé, puis lettre en dernier recours. Le favicon qui réussit est mémorisé (config.faviconsV5). */
+  function siteIcon(link, small) {
+    var d = domainOf(link.url);
+    var sources = faviconSources(link.url);
+    var cached = d && config.faviconsV5 && config.faviconsV5[d];
+    /* purge des vieilles entrées de cache pointant vers les services de globes retirés de la chaîne */
+    if (cached && /(icons\.duckduckgo\.com|\/s2\/favicons)/i.test(cached)) { delete config.faviconsV5[d]; cached = null; save(); }
+    var override = d && FAVICON_OVERRIDES[d];
+    if (cached) sources.unshift(cached);
+    if (override) sources.unshift(override); /* l'override bat toujours le cache (un globe y a pu être mémorisé) */
+    if (!sources.length) return letterTile(link.name);
+    var img = document.createElement("img");
+    img.className = small ? "bm-admin-fav" : "bm-icon-img";
+    img.alt = "";
+    img.loading = "lazy";
+    img.referrerPolicy = "no-referrer"; /* évite tout blocage basé sur le Referer file:// */
+    var idx = 0, retries = 0, pageTried = false;
+    img.onload = function () {
+      if (!d) return;
+      isGlobePlaceholder(sources[idx], function (isGlobe) {
+        if (isGlobe) { /* globe par défaut : on continue la chaîne comme un échec */
+          if (config.faviconsV5 && config.faviconsV5[d] === sources[idx]) { delete config.faviconsV5[d]; save(); } /* purge du cache */
+          idx++;
+          if (idx < sources.length) { img.src = sources[idx]; return; }
+          img.onerror();
+          return;
+        }
+        if (!config.faviconsV5) config.faviconsV5 = {};
+        config.faviconsV5[d] = sources[idx];
+        save();
+      });
+    };
+    img.onerror = function () {
+      idx++;
+      if (idx < sources.length) { img.src = sources[idx]; return; }
+      if (!pageTried) { /* cherche les icônes déclarées dans le HTML de la page (assets hashés) */
+        pageTried = true;
+        pageIconLinks(link.url).then(function (found) {
+          if (found.length) {
+            for (var k = found.length - 1; k >= 0; k--) sources.splice(idx, 0, found[k]);
+            img.src = sources[idx];
+          } else img.onerror();
+        });
+        return;
+      }
+      if (retries < 1) { /* un seul réessai différé avant la lettre */
+        retries++; idx = 0;
+        setTimeout(function () { img.src = sources[0]; }, 1500);
+        return;
+      }
+      if (small) { img.style.display = "none"; return; }
+      var fallback = letterTile(link.name);
+      if (img.parentNode) img.parentNode.replaceChild(fallback, img);
+    };
+    img.src = sources[0];
+    return img;
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2200);
+  }
+
+  /* ---------- Horloge ---------- */
+  function tick() {
+    var now = new Date();
+    var p = function (n) { return String(n).padStart(2, "0"); };
+    $("clock").textContent = p(now.getHours()) + ":" + p(now.getMinutes());
+    var dateStr = now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    $("date").textContent = dateStr;
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  /* ---------- Moteur de recherche ---------- */
+  function renderEngine() {
+    var eng = ENGINES[config.engine];
+    $("engine-name").textContent = eng.label;
+    var list = $("engine-list");
+    list.innerHTML = "";
+    ENGINE_ORDER.forEach(function (key) {
+      var label = document.createElement("label");
+      label.className = "radio-line" + (key === config.engine ? " selected" : "");
+      label.setAttribute("data-engine", key);
+      var input = document.createElement("input");
+      input.type = "radio";
+      input.name = "engine";
+      input.value = key;
+      input.checked = key === config.engine;
+      input.addEventListener("change", function () {
+        config.engine = key;
+        save(); renderEngine();
+      });
+      var dot = document.createElement("span");
+      dot.className = "dot " + key;
+      label.appendChild(input);
+      label.appendChild(dot);
+      label.appendChild(document.createTextNode(" " + ENGINES[key].label));
+      list.appendChild(label);
+    });
+  }
+  $("engine-toggle").addEventListener("click", function () {
+    var i = ENGINE_ORDER.indexOf(config.engine);
+    config.engine = ENGINE_ORDER[(i + 1) % ENGINE_ORDER.length];
+    save(); renderEngine();
+  });
+  $("search-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var q = $("search-input").value.trim();
+    if (!q) { $("search-input").focus(); return; }
+    $("search-input").value = ""; /* champ vidé après la recherche */
+    window.location.href = ENGINES[config.engine].url + encodeURIComponent(q);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && document.activeElement !== $("search-input") && !$("config-panel").classList.contains("open")) {
+      e.preventDefault();
+      $("search-input").focus();
+    }
+  });
+
+  /* ---------- Fond d'écran ---------- */
+  /* Couleur dominante d'une image (canvas 64×64 + histogramme par seaux de 16) ; null si illisible/CORS.
+     On passe par fetch -> blob -> createImageBitmap : un blob est de même origine, le canvas n'est JAMAIS taché,
+     même depuis une page file:// (où Image+crossOrigin peut échouer). */
+  function dominantColor(url, cb) {
+    function fromDrawable(drawable) {
+      try {
+        var c = document.createElement("canvas");
+        c.width = 64; c.height = 64;
+        var ctx = c.getContext("2d");
+        ctx.drawImage(drawable, 0, 0, 64, 64);
+        var data = ctx.getImageData(0, 0, 64, 64).data;
+        var buckets = {};
+        for (var i = 0; i < data.length; i += 16) { /* 1 pixel sur 4 */
+          if (data[i + 3] < 128) continue;
+          var k = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+          var bk = buckets[k] || (buckets[k] = { n: 0, r: 0, g: 0, b: 0 });
+          bk.n++; bk.r += data[i]; bk.g += data[i + 1]; bk.b += data[i + 2];
+        }
+        var best = null, key;
+        for (key in buckets) { if (!best || buckets[key].n > best.n) best = buckets[key]; }
+        if (!best) throw new Error("vide");
+        cb("rgb(" + Math.round(best.r / best.n) + "," + Math.round(best.g / best.n) + "," + Math.round(best.b / best.n) + ")");
+      } catch (e) { cb(null); }
+    }
+    if (url.indexOf("data:") === 0) {
+      var imgData = new Image();
+      imgData.onload = function () { fromDrawable(imgData); };
+      imgData.onerror = function () { cb(null); };
+      imgData.src = url;
+      return;
+    }
+    fetch(url)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function (blob) { return createImageBitmap(blob); })
+      .then(fromDrawable)
+      .catch(function () { cb(null); }); /* CORS ou réseau : on garde la couleur par défaut */
+  }
+
+  /* Recalcule les paramètres de taille de l'URL du fond selon l'écran courant
+     (ex. après import de la config sur un autre PC en 1920×1200 au lieu de 2560×1440) */
+  function adaptBgToScreen(url) {
+    if (!url) return url;
+    var s = screenSize();
+    if (/images\.unsplash\.com\//.test(url) && /[?&]w=\d+/.test(url)) {
+      return url
+        .replace(/([?&])w=\d+/, "$1w=" + s.w)
+        .replace(/([?&])h=\d+/, "$1h=" + s.h);
+    }
+    if (/picsum\.photos\/id\/\d+\/\d+\/\d+/.test(url)) {
+      return url.replace(/(picsum\.photos\/id\/\d+)\/\d+\/\d+/, "$1/" + s.w + "/" + s.h);
+    }
+    return url;
+  }
+
+  /* Met l'image distante en cache local (data URL) : affichage instantané au lancement, sans réseau */
+  function cacheBackgroundData(url) {
+    if (!/^https?:/i.test(url)) return;
+    fetch(url)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function (blob) {
+        if (!blob || blob.size > 2 * 1024 * 1024) return; /* trop lourde pour localStorage : on garde l'URL distante */
+        var reader = new FileReader();
+        reader.onload = function () {
+          config.backgroundData = reader.result;
+          config.backgroundDataFor = url;
+          save();
+        };
+        reader.readAsDataURL(blob);
+      })
+      .catch(function () { /* CORS ou réseau : on garde l'URL distante */ });
+  }
+
+  function applyBackground() {
+    var raw = config.background;
+    var useData = !!(raw && config.backgroundData && config.backgroundDataFor === raw);
+    var b = adaptBgToScreen(useData ? config.backgroundData : raw);
+    if (raw && /^https?:/i.test(raw) && !useData) cacheBackgroundData(raw);
+    var bg = $("bg");
+    if (b) {
+      bg.style.backgroundImage = 'url("' + b.replace(/"/g, "%22") + '")';
+      /* le contour de la recherche prend la couleur dominante du fond */
+      dominantColor(b, function (rgb) {
+        var root = document.documentElement;
+        if (rgb) {
+          var m = rgb.match(/\d+/g);
+          root.style.setProperty("--ring", m[0] + ", " + m[1] + ", " + m[2]);
+          /* luminosité du fond → classe bg-dark/bg-light pour contraster le texte en mode "noms seuls" */
+          var lum = (0.2126 * +m[0] + 0.7152 * +m[1] + 0.0722 * +m[2]) / 255;
+          root.classList.toggle("bg-dark", lum < 0.45);
+          root.classList.toggle("bg-light", lum >= 0.45);
+        } else {
+          root.style.removeProperty("--ring"); /* retour à l'orange par défaut */
+          root.classList.remove("bg-dark"); root.classList.remove("bg-light");
+        }
+      });
+    } else {
+      bg.style.backgroundImage = "";
+      document.documentElement.style.removeProperty("--ring");
+      document.documentElement.classList.remove("bg-dark");
+      document.documentElement.classList.remove("bg-light");
+    }
+    var prev = $("bg-preview");
+    if (b) {
+      prev.style.backgroundImage = 'url("' + b.replace(/"/g, "%22") + '")';
+      prev.textContent = "";
+    } else {
+      prev.style.backgroundImage = "";
+      prev.textContent = "Aucun fond d'écran";
+    }
+    $("bg-url").value = b && b.indexOf("data:") !== 0 ? b : "";
+  }
+  $("bg-apply").addEventListener("click", function () {
+    var u = $("bg-url").value.trim();
+    if (!u) { toast("Indique une URL d'image"); return; }
+    config.background = u;
+    save(); applyBackground();
+    toast("Fond d'écran appliqué");
+  });
+  $("bg-reset").addEventListener("click", function () {
+    config.background = "";
+    config.backgroundData = null;
+    config.backgroundDataFor = null;
+    save(); applyBackground();
+    toast("Fond d'écran réinitialisé");
+  });
+  $("bg-upload-btn").addEventListener("click", function () { $("bg-upload").click(); });
+  $("bg-upload").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) { toast("Image trop lourde (max ~4 Mo)"); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      config.background = reader.result;
+      save(); applyBackground();
+      toast("Image de fond enregistrée");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  });
+
+  /* ---------- Effets du fond : voile (netteté), flou, saturation ---------- */
+  function applyBgEffects() {
+    var veil = config.veil == null ? 35 : config.veil;
+    var blur = config.blur || 0;
+    var sat = config.saturation || 100;
+    $("bg").style.filter = "blur(" + blur + "px) saturate(" + sat + "%)";
+    $("veil").style.opacity = veil / 100;
+    $("veil-range").value = veil;
+    $("blur-range").value = blur;
+    $("sat-range").value = sat;
+    $("veil-val").textContent = veil + " %";
+    $("blur-val").textContent = blur + " px";
+    $("sat-val").textContent = sat + " %";
+  }
+  function wireSlider(id, key) {
+    $(id).addEventListener("input", function () {
+      config[key] = parseInt(this.value, 10);
+      save();
+      applyBgEffects();
+    });
+  }
+  wireSlider("veil-range", "veil");
+  wireSlider("blur-range", "blur");
+  wireSlider("sat-range", "saturation");
+
+  /* ---------- Unsplash / Picsum ----------
+     - Avec clé API (gratuite, unsplash.com/developers) : API officielle api.unsplash.com (CORS ok).
+     - Sans clé : vraies photos Unsplash servies par Picsum (CORS ok), galerie + aléatoire.
+     L'API interne unsplash.com/napi est bloquée (403) depuis une page file:// : on ne l'utilise plus. */
+  var UNSPLASH_API = "https://api.unsplash.com";
+  var PICSUM = "https://picsum.photos";
+
+  function unsplashStatus(msg) { $("unsplash-status").textContent = msg; }
+  function getKey() { return (config.unsplashKey || "").trim(); }
+
+  /* Taille calquée sur la résolution réelle de l'écran (ex. 2560×1440), plafonnée à 4096 px */
+  function screenSize() {
+    var scr = (window.screen && window.screen.width) ? window.screen : { width: 1920, height: 1080 };
+    var dpr = window.devicePixelRatio || 1;
+    return {
+      w: Math.min(Math.round(scr.width * dpr), 4096),
+      h: Math.min(Math.round(scr.height * dpr), 4096)
+    };
+  }
+  function screenParams() {
+    var s = screenSize();
+    return "&w=" + s.w + "&h=" + s.h + "&fit=crop&crop=entropy&q=80";
+  }
+
+  function setCredit(name, url) {
+    var c = $("unsplash-credit");
+    if (!name) { c.innerHTML = ""; return; }
+    c.innerHTML = 'Photo par <a href="' + esc(url || "#") + '" target="_blank" rel="noopener">' + esc(name) + "</a>";
+  }
+  function applyPhoto(full, creditName, creditUrl) {
+    config.background = full;
+    save(); applyBackground(); setCredit(creditName, creditUrl);
+    toast("Fond d'écran appliqué");
+  }
+
+  function normalizeUnsplash(p) {
+    return {
+      thumb: p.urls.small,
+      full: p.urls.raw + screenParams(),
+      name: p.user ? p.user.name : "",
+      url: (p.user && p.user.links) ? p.user.links.html : "",
+      alt: p.alt_description || "Photo Unsplash"
+    };
+  }
+  function normalizePicsum(item, size) {
+    return {
+      thumb: PICSUM + "/id/" + item.id + "/300/300",
+      full: PICSUM + "/id/" + item.id + "/" + size.w + "/" + size.h,
+      name: item.author || "",
+      url: item.url || "",
+      alt: "Photo Unsplash" + (item.author ? " — " + item.author : "")
+    };
+  }
+
+  function renderGrid(items) {
+    var grid = $("unsplash-grid");
+    grid.innerHTML = "";
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "unsplash-item";
+      b.title = it.alt;
+      var img = document.createElement("img");
+      img.src = it.thumb;
+      img.alt = it.alt;
+      img.loading = "lazy";
+      b.appendChild(img);
+      b.addEventListener("click", function () { applyPhoto(it.full, it.name, it.url); });
+      grid.appendChild(b);
+    });
+  }
+
+  function doSearch(query) {
+    var key = getKey();
+    if (key) {
+      if (!query) { unsplashStatus("Tape un mot-clé pour rechercher."); return; }
+      unsplashStatus("Recherche sur Unsplash…");
+      fetch(UNSPLASH_API + "/search/photos?query=" + encodeURIComponent(query) +
+            "&per_page=12&orientation=landscape&client_id=" + encodeURIComponent(key))
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (data) {
+          var photos = (data.results || []).map(normalizeUnsplash);
+          if (!photos.length) {
+            unsplashStatus("Aucun résultat pour « " + query + " ».");
+            $("unsplash-grid").innerHTML = "";
+            return;
+          }
+          unsplashStatus(photos.length + " photo(s) Unsplash trouvée(s) — clique pour appliquer.");
+          renderGrid(photos);
+        })
+        .catch(function () {
+          unsplashStatus("API Unsplash injoignable ou clé invalide (unsplash.com/developers). Réessaie ou enlève la clé.");
+        });
+    } else {
+      unsplashStatus("Galerie de photos Unsplash (via Picsum) — la recherche par mot-clé nécessite une clé API gratuite.");
+      var page = 1 + Math.floor(Math.random() * 30);
+      fetch(PICSUM + "/v2/list?page=" + page + "&limit=12")
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (list) {
+          var size = screenSize();
+          var items = (list || []).map(function (it) { return normalizePicsum(it, size); });
+          if (!items.length) { unsplashStatus("Aucune photo reçue."); return; }
+          unsplashStatus(items.length + " photos (galerie Unsplash) — clique pour appliquer.");
+          renderGrid(items);
+        })
+        .catch(function () {
+          unsplashStatus("Picsum injoignable (connexion requise). Utilise une URL directe ci-dessus.");
+        });
+    }
+  }
+
+  function doRandom() {
+    var key = getKey();
+    var q = $("unsplash-query").value.trim();
+    if (key) {
+      unsplashStatus("Photo Unsplash aléatoire…");
+      fetch(UNSPLASH_API + "/photos/random?orientation=landscape" +
+            (q ? "&query=" + encodeURIComponent(q) : "") +
+            "&client_id=" + encodeURIComponent(key))
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (p) {
+          if (!p || !p.urls) throw new Error("réponse vide");
+          var it = normalizeUnsplash(p);
+          applyPhoto(it.full, it.name, it.url);
+        })
+        .catch(function () {
+          unsplashStatus("API Unsplash injoignable ou clé invalide. Réessaie ou enlève la clé.");
+        });
+    } else {
+      unsplashStatus("Photo aléatoire (Unsplash via Picsum)…");
+      var page = 1 + Math.floor(Math.random() * 30);
+      fetch(PICSUM + "/v2/list?page=" + page + "&limit=1")
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (list) {
+          if (!list || !list.length) throw new Error("réponse vide");
+          var it = normalizePicsum(list[0], screenSize());
+          applyPhoto(it.full, it.name, it.url);
+        })
+        .catch(function () {
+          unsplashStatus("Picsum injoignable (connexion requise). Essaie une URL directe.");
+        });
+    }
+  }
+
+  $("unsplash-key").value = config.unsplashKey || "";
+  $("unsplash-key-save").addEventListener("click", function () {
+    config.unsplashKey = $("unsplash-key").value.trim();
+    save();
+    toast(config.unsplashKey ? "Clé API enregistrée" : "Clé supprimée");
+  });
+  $("unsplash-user").value = config.unsplashUser || "";
+  $("unsplash-user-save").addEventListener("click", function () {
+    config.unsplashUser = $("unsplash-user").value.trim();
+    save();
+    toast(config.unsplashUser ? "Pseudo enregistré : @" + config.unsplashUser : "Pseudo supprimé");
+  });
+  $("unsplash-search").addEventListener("click", function () { doSearch($("unsplash-query").value.trim()); });
+  $("unsplash-query").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); doSearch(e.target.value.trim()); }
+  });
+  $("unsplash-random").addEventListener("click", doRandom);
+  $("random-bg-btn").addEventListener("click", doRandom);
+
+  /* Collections Unsplash : TES collections perso si pseudo renseigné (/users/{pseudo}/collections),
+     sinon recherche publique « wallpaper » (nécessite la clé API) */
+  function loadCollections() {
+    var key = getKey();
+    if (!key) { unsplashStatus("Les collections nécessitent la clé API Unsplash (champ ci-dessus)."); return; }
+    var user = (config.unsplashUser || "").trim();
+    var url = user
+      ? UNSPLASH_API + "/users/" + encodeURIComponent(user) + "/collections?per_page=20&client_id=" + encodeURIComponent(key)
+      : UNSPLASH_API + "/search/collections?query=wallpaper&per_page=10&client_id=" + encodeURIComponent(key);
+    unsplashStatus(user ? "Chargement de TES collections (@" + user + ")…" : "Chargement des collections publiques « wallpaper »…");
+    fetch(url)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        var cols = data.results || data; /* /users/... renvoie un tableau direct, /search/... un objet {results} */
+        var sel = $("unsplash-collection");
+        sel.innerHTML = '<option value="">Choisir une collection…</option>';
+        (cols || []).forEach(function (c) {
+          var o = document.createElement("option");
+          o.value = c.id;
+          o.textContent = c.title + " (" + (c.total_photos != null ? c.total_photos : "?") + " photos)";
+          sel.appendChild(o);
+        });
+        unsplashStatus((cols || []).length + " collection(s) " + (user ? "personnelle(s) (@" + user + ")" : "trouvée(s)") + " — choisis-en une pour voir ses fonds.");
+      })
+      .catch(function () { unsplashStatus("Collections injoignables (clé invalide ? pseudo introuvable ? connexion ?)."); });
+  }
+  function loadCollectionPhotos() {
+    var key = getKey();
+    var id = $("unsplash-collection").value;
+    if (!key || !id) return;
+    unsplashStatus("Chargement des photos de la collection…");
+    fetch(UNSPLASH_API + "/collections/" + encodeURIComponent(id) + "/photos?per_page=12&orientation=landscape&client_id=" + encodeURIComponent(key))
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (list) {
+        var items = (list || []).map(normalizeUnsplash);
+        if (!items.length) { unsplashStatus("Cette collection est vide."); return; }
+        unsplashStatus(items.length + " fonds d'écran de la collection — clique pour appliquer.");
+        renderGrid(items);
+      })
+      .catch(function () { unsplashStatus("Photos de la collection injoignables."); });
+  }
+  $("unsplash-coll-load").addEventListener("click", loadCollections);
+  $("unsplash-collection").addEventListener("change", loadCollectionPhotos);
+  (function () {
+    var s = screenSize();
+    var scr = (window.screen && window.screen.width) ? window.screen : { width: s.w, height: s.h };
+    $("screen-info").textContent = "Écran détecté : " + scr.width + " × " + scr.height +
+      " (densité ×" + (window.devicePixelRatio || 1) + ") — les fonds sont téléchargés à cette définition (" + s.w + " × " + s.h + " px).";
+  })();
+
+  /* ---------- Widget météo (Open-Meteo : gratuit, sans clé, CORS ouvert) ---------- */
+  var WMO = {
+    0: ["Ciel clair", "☀️"], 1: ["Presque dégagé", "🌤️"], 2: ["Peu nuageux", "⛅"], 3: ["Couvert", "☁️"],
+    45: ["Brouillard", "🌫️"], 48: ["Brouillard givrant", "🌫️"],
+    51: ["Bruine légère", "🌦️"], 53: ["Bruine", "🌦️"], 55: ["Bruine forte", "🌧️"],
+    56: ["Bruine verglaçante", "🌧️"], 57: ["Bruine verglaçante forte", "🌧️"],
+    61: ["Pluie légère", "🌧️"], 63: ["Pluie", "🌧️"], 65: ["Pluie forte", "🌧️"],
+    66: ["Pluie verglaçante", "🌧️"], 67: ["Pluie verglaçante forte", "🌧️"],
+    71: ["Neige légère", "🌨️"], 73: ["Neige", "🌨️"], 75: ["Neige forte", "🌨️"], 77: ["Grains de neige", "🌨️"],
+    80: ["Averses légères", "🌦️"], 81: ["Averses", "🌦️"], 82: ["Averses fortes", "🌧️"],
+    85: ["Averses de neige", "🌨️"], 86: ["Averses de neige", "🌨️"],
+    95: ["Orage", "⛈️"], 96: ["Orage et grêle légère", "⛈️"], 99: ["Orage et forte grêle", "⛈️"]
+  };
+  function wmoInfo(code) { return WMO[code] || ["Inconnu", "🌡️"]; }
+  function weatherVisible() { return config.showWeather !== false; }
+  function renderWeather() {
+    $("weather").classList.toggle("hidden", !weatherVisible());
+    $("weather-toggle").checked = weatherVisible();
+  }
+  function weatherSites() {
+    if (Array.isArray(config.weatherSites)) return config.weatherSites;
+    return DEFAULT_WEATHER_SITES;
+  }
+  function weatherCityIndex() {
+    var i = config.weatherCity || 0;
+    var n = weatherSites().length;
+    if (i < 0 || i >= n) i = 0;
+    return i;
+  }
+  /* Une seule ville affichée à la fois ; clic sur la ville (ou sur un point) pour changer */
+  function refreshWeather() {
+    var host = $("weather-cities");
+    var dots = $("weather-dots");
+    host.innerHTML = "";
+    dots.innerHTML = "";
+    var idx = weatherCityIndex();
+    var sites = weatherSites();
+    if (!sites.length) {
+      host.innerHTML = '<div class="w-sub">Aucun lieu — ajoutez-en un dans ⚙ → Widget météo</div>';
+      return;
+    }
+    sites.forEach(function (c, i) {
+      var d = document.createElement("button");
+      d.type = "button";
+      d.className = "w-dot" + (i === idx ? " active" : "");
+      d.title = c.name;
+      d.addEventListener("click", function () { config.weatherCity = i; save(); refreshWeather(); });
+      dots.appendChild(d);
+    });
+    var c = sites[idx];
+    /* Lien direct vers la page de prévisions Météo-France de la ville (ou recherche Météo-France si pas d'URL) */
+    var meteoLink = c.meteo || ("https://meteofrance.com/recherche/" + encodeURIComponent(c.name));
+    var box = document.createElement("div");
+    box.className = "weather-city";
+    box.innerHTML = '<div class="w-line" title="Cliquer pour changer de ville">' +
+      '<a class="w-emoji-link" href="' + meteoLink + '" target="_blank" rel="noopener" title="Voir la météo sur Météo-France — ' + esc(c.name) + '"><span class="w-emoji">…</span></a>' +
+      '<span class="w-name"></span><span class="w-temp">--°</span></div><div class="w-sub">chargement…</div>';
+    var line = box.querySelector(".w-line");
+    line.style.cursor = "pointer";
+    line.addEventListener("click", function () {
+      config.weatherCity = (weatherCityIndex() + 1) % weatherSites().length;
+      save(); refreshWeather();
+    });
+    /* L'icône ouvre seulement Météo-France : ne pas changer de ville au clic */
+    box.querySelector(".w-emoji-link").addEventListener("click", function (e) { e.stopPropagation(); });
+    box.querySelector(".w-name").textContent = c.name;
+    host.appendChild(box);
+    fetch("https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon +
+          "&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FParis")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        var cur = d.current || {};
+        var info = wmoInfo(cur.weather_code);
+        box.querySelector(".w-emoji").textContent = info[1];
+        box.querySelector(".w-temp").textContent = Math.round(cur.temperature_2m) + "°";
+        box.querySelector(".w-sub").textContent = info[0] + " · vent " + Math.round(cur.wind_speed_10m || 0) + " km/h";
+      })
+      .catch(function () {
+        box.querySelector(".w-emoji").textContent = "⚠️";
+        box.querySelector(".w-temp").textContent = "--°";
+        box.querySelector(".w-sub").textContent = "météo indisponible";
+      });
+  }
+  $("weather-hide").addEventListener("click", function () { config.showWeather = false; save(); renderWeather(); });
+  $("weather-btn").addEventListener("click", function () { config.showWeather = !weatherVisible(); save(); renderWeather(); });
+  $("weather-toggle").addEventListener("change", function () { config.showWeather = this.checked; save(); renderWeather(); });
+
+  /* ---------- Éditeur des lieux météo (⚙, max 5) ---------- */
+  var WS_MAX = 5;
+  function renderWeatherSitesEditor() {
+    var host = $("weather-sites");
+    if (!host) return;
+    host.innerHTML = "";
+    weatherSites().forEach(function (s, i) {
+      var row = document.createElement("div");
+      row.className = "ws-row";
+      row.innerHTML =
+        '<input class="ws-name" data-f="name" placeholder="Nom" title="Nom du lieu">' +
+        '<input class="ws-lat" data-f="lat" placeholder="lat" title="Latitude">' +
+        '<input class="ws-lon" data-f="lon" placeholder="lon" title="Longitude">' +
+        '<input class="ws-meteo" data-f="meteo" placeholder="URL Météo-France (optionnel)" title="Lien Météo-France direct (optionnel)">' +
+        '<button type="button" class="ws-del" title="Supprimer ce lieu">✕</button>';
+      row.querySelectorAll("input").forEach(function (inp) {
+        var f = inp.getAttribute("data-f");
+        inp.value = s[f] != null ? s[f] : "";
+        inp.addEventListener("input", function () {
+          var v = inp.value.trim();
+          if (f === "lat" || f === "lon") s[f] = parseFloat(v) || 0;
+          else if (f === "meteo") { if (v) s.meteo = v; else delete s.meteo; }
+          else s[f] = v;
+          save(); refreshWeather();
+        });
+      });
+      row.querySelector(".ws-del").addEventListener("click", function () {
+        var sites = weatherSites();
+        sites.splice(i, 1);
+        config.weatherSites = sites;
+        if ((config.weatherCity || 0) >= sites.length) config.weatherCity = 0;
+        save(); renderWeatherSitesEditor(); refreshWeather();
+      });
+      host.appendChild(row);
+    });
+    $("ws-add-btn").disabled = weatherSites().length >= WS_MAX;
+  }
+  $("ws-geocode").addEventListener("click", function () {
+    var q = $("ws-add-name").value.trim();
+    if (!q) { toast("Indique d'abord un nom de ville"); return; }
+    fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(q) + "&count=1&language=fr&format=json")
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var g = d && d.results && d.results[0];
+        if (!g) { toast("Ville introuvable"); return; }
+        $("ws-add-name").value = g.name + (g.admin1 ? ", " + g.admin1 : "") + (g.country ? ", " + g.country : "");
+        $("ws-add-lat").value = g.latitude;
+        $("ws-add-lon").value = g.longitude;
+        toast("Coordonnées : " + g.latitude + ", " + g.longitude);
+      })
+      .catch(function () { toast("Géocodage indisponible"); });
+  });
+  $("ws-add-btn").addEventListener("click", function () {
+    var sites = weatherSites().slice();
+    if (sites.length >= WS_MAX) { toast("Maximum 5 lieux"); return; }
+    var name = $("ws-add-name").value.trim();
+    var lat = parseFloat($("ws-add-lat").value), lon = parseFloat($("ws-add-lon").value);
+    if (!name || isNaN(lat) || isNaN(lon)) { toast("Nom + lat + lon requis (bouton 📍 pour chercher)"); return; }
+    var s = { name: name, lat: lat, lon: lon };
+    var m = $("ws-add-meteo").value.trim();
+    if (m) s.meteo = m;
+    sites.push(s);
+    config.weatherSites = sites;
+    config.weatherCity = sites.length - 1;
+    save();
+    $("ws-add-name").value = ""; $("ws-add-lat").value = ""; $("ws-add-lon").value = ""; $("ws-add-meteo").value = "";
+    renderWeatherSitesEditor(); refreshWeather();
+    toast("Lieu ajouté : " + name);
+  });
+  $("bm-names-toggle").addEventListener("change", function () { config.showBmNames = this.checked; save(); renderBookmarks(); });
+  $("bm-textmode-toggle").addEventListener("change", function () { config.displayMode = this.checked ? "text" : "icons"; save(); renderBookmarks(); });
+  function applyTextModeWidth() {
+    var pct = Math.min(100, Math.max(50, parseInt(config.textModeWidthPct, 10) || 97));
+    document.documentElement.style.setProperty("--tmw", pct + "vw");
+    $("tmw-range").value = pct;
+    $("tmw-val").textContent = pct + " %";
+  }
+  $("tmw-range").addEventListener("input", function () {
+    config.textModeWidthPct = parseInt(this.value, 10);
+    save(); applyTextModeWidth();
+  });
+
+  /* ---------- Visibilité des boutons en bas à droite (⚙ toujours visible) ---------- */
+  function applyCornerBtns() {
+    $("weather-btn").style.display = config.showWeatherBtn === false ? "none" : "";
+    $("random-bg-btn").style.display = config.showRandomBgBtn === false ? "none" : "";
+    $("weather-btn-toggle").checked = config.showWeatherBtn !== false;
+    $("randombg-btn-toggle").checked = config.showRandomBgBtn !== false;
+  }
+  $("weather-btn-toggle").addEventListener("change", function () { config.showWeatherBtn = this.checked; save(); applyCornerBtns(); });
+  $("randombg-btn-toggle").addEventListener("change", function () { config.showRandomBgBtn = this.checked; save(); applyCornerBtns(); });
+
+  /* ---------- Menu contextuel personnalisé (clic droit) ---------- */
+  var ctxMenu = $("ctx-menu");
+  function hideCtx() { ctxMenu.classList.add("hidden"); }
+  function showCtx(x, y, items) {
+    ctxMenu.innerHTML = "";
+    items.forEach(function (it) {
+      if (it.sep) {
+        var s = document.createElement("div");
+        s.className = "ctx-sep";
+        ctxMenu.appendChild(s);
+        return;
+      }
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "ctx-item";
+      b.textContent = it.label;
+      b.addEventListener("click", function () { hideCtx(); it.action(); });
+      ctxMenu.appendChild(b);
+    });
+    ctxMenu.classList.remove("hidden");
+    var r = ctxMenu.getBoundingClientRect();
+    ctxMenu.style.left = Math.max(4, Math.min(x, (window.innerWidth || 1200) - r.width - 8)) + "px";
+    ctxMenu.style.top = Math.max(4, Math.min(y, (window.innerHeight || 800) - r.height - 8)) + "px";
+  }
+  function addBookmarkToPinned(name, url) {
+    if (!config.categories.length) { toast("Crée d'abord une catégorie dans ⚙"); return; }
+    var pinnedIdx = Math.min(config.pinnedCategory || 0, config.categories.length - 1);
+    var u = normalizeUrl(url);
+    if (!u) { toast("URL invalide"); return; }
+    config.categories[pinnedIdx].links.push({ name: name || u, url: u });
+    save(); renderBookmarks(); renderBookmarkAdmin();
+    toast("Ajouté à « " + config.categories[pinnedIdx].name + " »");
+  }
+  /* ---------- Édition d'un favori existant (modale) ---------- */
+  var editing = null; /* { cat, idx } */
+  function openBmEdit(cat, idx) {
+    var link = config.categories[cat] && config.categories[cat].links[idx];
+    if (!link) return;
+    editing = { cat: cat, idx: idx };
+    $("bm-edit-name").value = link.name;
+    $("bm-edit-url").value = link.url;
+    $("bm-edit-overlay").classList.remove("hidden");
+    $("bm-edit-name").focus();
+  }
+  function closeBmEdit() { $("bm-edit-overlay").classList.add("hidden"); editing = null; }
+  $("bm-edit-save").addEventListener("click", function () {
+    if (!editing) return;
+    var name = $("bm-edit-name").value.trim();
+    var url = normalizeUrl($("bm-edit-url").value);
+    if (!name || !url) { toast("Titre et URL requis"); return; }
+    config.categories[editing.cat].links[editing.idx] = { name: name, url: url };
+    save(); renderBookmarks(); renderBookmarkAdmin(); closeBmEdit();
+    toast("Favori modifié");
+  });
+  $("bm-edit-cancel").addEventListener("click", closeBmEdit);
+  $("bm-edit-overlay").addEventListener("click", function (e) { if (e.target === this) closeBmEdit(); });
+  /* Entrée = valider la saisie */
+  ["bm-edit-name", "bm-edit-url"].forEach(function (id) {
+    $(id).addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); $("bm-edit-save").click(); }
+    });
+  });
+
+  /* ---------- Renommage d'une catégorie (modale) ---------- */
+  var editingCat = null;
+  function openCatEdit(ci) {
+    if (!config.categories[ci]) return;
+    editingCat = ci;
+    $("cat-edit-name").value = config.categories[ci].name;
+    $("cat-edit-overlay").classList.remove("hidden");
+    $("cat-edit-name").focus();
+  }
+  function closeCatEdit() { $("cat-edit-overlay").classList.add("hidden"); editingCat = null; }
+  $("cat-edit-save").addEventListener("click", function () {
+    if (editingCat === null) return;
+    var name = $("cat-edit-name").value.trim();
+    if (!name) { toast("Nom requis"); return; }
+    config.categories[editingCat].name = name;
+    save(); renderBookmarks(); renderBookmarkAdmin(); closeCatEdit();
+    toast("Catégorie renommée");
+  });
+  $("cat-edit-cancel").addEventListener("click", closeCatEdit);
+  $("cat-edit-overlay").addEventListener("click", function (e) { if (e.target === this) closeCatEdit(); });
+  $("cat-edit-name").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); $("cat-edit-save").click(); }
+  });
+
+  document.addEventListener("contextmenu", function (e) {
+    if (e.target && e.target.closest && e.target.closest("input, textarea, select")) return; /* menu natif dans les champs */
+    var tab = e.target && e.target.closest ? e.target.closest(".bm-tab") : null;
+    var tile = e.target && e.target.closest ? e.target.closest(".bm-tile") : null;
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    var items = [];
+    if (tab && tab.getAttribute && tab.getAttribute("data-cat") !== null) {
+      /* clic droit sur une pilule de catégorie : renommer + nouveau raccourci DANS cette catégorie */
+      var catIdx = parseInt(tab.getAttribute("data-cat"), 10);
+      var catName = config.categories[catIdx] ? config.categories[catIdx].name : "";
+      items.push({
+        label: "✏️ Renommer la catégorie",
+        action: function () { openCatEdit(catIdx); }
+      });
+      items.push({
+        label: "➕ Nouveau raccourci dans « " + catName + " »",
+        action: function () {
+          if (!config.categories[catIdx]) return;
+          config.categories[catIdx].links.push({ name: "Nouveau raccourci", url: "about:blank" });
+          var newIdx = config.categories[catIdx].links.length - 1;
+          if (catIdx !== (config.pinnedCategory || 0)) config.activeCategory = catIdx; /* bascule sur l'onglet pour voir le nouveau */
+          save(); renderBookmarks(); renderBookmarkAdmin();
+          openBmEdit(catIdx, newIdx); /* modale d'édition directe */
+        }
+      });
+      if (catIdx === (config.pinnedCategory || 0)) {
+        /* catégorie épinglée (Favoris) : bascule pour masquer/afficher ses icônes */
+        items.push({
+          label: config.hideFavIcons ? "👁️ Afficher les icônes des favoris" : "🙈 Masquer les icônes des favoris",
+          action: function () { config.hideFavIcons = !config.hideFavIcons; save(); renderBookmarks(); }
+        });
+      }
+      items.push({ sep: true });
+    } else if (tile && tile.getAttribute && tile.getAttribute("data-cat") !== null) {
+      /* clic droit sur un favori existant : on peut le modifier ou le supprimer */
+      items.push({
+        label: "✏️ Modifier ce favori",
+        action: function () { openBmEdit(parseInt(tile.getAttribute("data-cat"), 10), parseInt(tile.getAttribute("data-link"), 10)); }
+      });
+      items.push({
+        label: "🗑️ Supprimer ce favori",
+        action: function () {
+          var cat = parseInt(tile.getAttribute("data-cat"), 10);
+          var idx = parseInt(tile.getAttribute("data-link"), 10);
+          var link = config.categories[cat] && config.categories[cat].links[idx];
+          if (!link) return;
+          if (!confirm("Supprimer « " + link.name + " » ?")) return;
+          config.categories[cat].links.splice(idx, 1);
+          save(); renderBookmarks(); renderBookmarkAdmin();
+          toast("Favori supprimé");
+        }
+      });
+      items.push({ sep: true });
+    } else if (a) {
+      var label = (a.textContent || "").trim().slice(0, 40) || a.hostname || a.href;
+      items.push({ label: "⭐ Ajouter « " + label + " » aux favoris", action: function () { addBookmarkToPinned(label, a.href); } });
+      items.push({ sep: true });
+    }
+    items.push({ label: "⭐ Ajouter cette page aux favoris", action: function () { addBookmarkToPinned(document.title || "Page", window.location.href); } });
+    e.preventDefault();
+    showCtx(e.clientX, e.clientY, items);
+  });
+  document.addEventListener("click", hideCtx);
+  window.addEventListener("blur", hideCtx);
+
+  /* ---------- Marque-pages ---------- */
+  function makeTile(link, cat, idx) {
+    var a = document.createElement("a");
+    a.className = "bm-tile";
+    a.href = link.url;
+    a.title = link.name + " — " + link.url;
+    if (cat !== undefined) {
+      a.setAttribute("data-cat", cat);
+      a.setAttribute("data-link", idx);
+      a.draggable = true;
+      a.addEventListener("dragstart", function (e) {
+        e.dataTransfer.setData("text/plain", JSON.stringify({ cat: cat, idx: idx }));
+        e.dataTransfer.effectAllowed = "move";
+        a.classList.add("dragging");
+      });
+      a.addEventListener("dragend", function () {
+        a.classList.remove("dragging");
+        clearDropMarks();
+      });
+    }
+    a.appendChild(siteIcon(link, false));
+    var name = document.createElement("div");
+    name.className = "bm-name";
+    name.textContent = link.name;
+    if (config.showBmNames === false) name.style.display = "none"; /* option "Afficher le nom" désactivée */
+    a.appendChild(name);
+    return a;
+  }
+
+  /* ---------- Glisser-déposer des favoris ---------- */
+  function clearDropMarks() {
+    var marks = document.querySelectorAll(".drop-target");
+    for (var i = 0; i < marks.length; i++) marks[i].classList.remove("drop-target");
+  }
+  function dropIndex(grid, x, y) {
+    var tiles = grid.children;
+    for (var i = 0; i < tiles.length; i++) {
+      var r = tiles[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return i;
+      if (y <= r.bottom && x < r.left + r.width / 2) return i;
+    }
+    return tiles.length;
+  }
+  function moveLink(fromCat, fromIdx, toCat, toIdx) {
+    if (!config.categories[fromCat] || !config.categories[toCat]) return;
+    if (fromCat === toCat && (fromIdx === toIdx || fromIdx === toIdx - 1)) return; /* déjà à la bonne place */
+    var link = config.categories[fromCat].links.splice(fromIdx, 1)[0];
+    if (!link) return;
+    if (fromCat === toCat && fromIdx < toIdx) toIdx--;
+    config.categories[toCat].links.splice(toIdx, 0, link);
+    save(); renderBookmarks(); renderBookmarkAdmin();
+  }
+  /* Les grilles sont des éléments statiques : on attache les écouteurs UNE SEULE FOIS.
+     La catégorie courante est lue via un getter (mise à jour à chaque rendu). */
+  var gridCat = { pinned: 0, tab: 0 };
+  function attachGridDrop(grid, catGetter) {
+    grid.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      clearDropMarks();
+      var i = dropIndex(grid, e.clientX, e.clientY);
+      if (grid.children[i]) grid.children[i].classList.add("drop-target");
+    });
+    grid.addEventListener("dragleave", function (e) { if (e.target === grid) clearDropMarks(); });
+    grid.addEventListener("drop", function (e) {
+      e.preventDefault();
+      clearDropMarks();
+      var data = null;
+      try { data = JSON.parse(e.dataTransfer.getData("text/plain")); } catch (err) {}
+      if (data) moveLink(data.cat, data.idx, catGetter(), dropIndex(grid, e.clientX, e.clientY));
+    });
+  }
+  function initDnD() {
+    attachGridDrop($("bm-pinned-grid"), function () { return gridCat.pinned; });
+    attachGridDrop($("bm-grid"), function () { return gridCat.tab; });
+  }
+
+  function renderBookmarks() {
+    var tabs = $("bm-tabs");
+    var grid = $("bm-grid");
+    var pgrid = $("bm-pinned-grid");
+    $("bm-names-toggle").checked = config.showBmNames !== false;
+    var textMode = config.displayMode === "text";
+    document.body.classList.toggle("text-mode", textMode);
+    $("bm-textmode-toggle").checked = textMode;
+    tabs.innerHTML = "";
+    grid.innerHTML = "";
+    pgrid.innerHTML = "";
+    if (!config.categories.length) { $("bm-pinned-label").textContent = ""; return; }
+
+    /* Catégorie épinglée (la première par défaut) : toujours visible en haut */
+    var pinnedIdx = Math.min(config.pinnedCategory || 0, config.categories.length - 1);
+    if (pinnedIdx < 0) pinnedIdx = 0;
+    var pinned = config.categories[pinnedIdx];
+    var plabel = $("bm-pinned-label");
+    plabel.textContent = pinned.name;
+    plabel.setAttribute("data-cat", pinnedIdx);
+    /* option "masquer les icônes" du clic droit sur la catégorie épinglée : on cache la grille, pas la pilule */
+    var favHidden = !!config.hideFavIcons;
+    pgrid.style.display = favHidden ? "none" : "";
+    if (!favHidden) pinned.links.forEach(function (link, li) { pgrid.appendChild(makeTile(link, pinnedIdx, li)); });
+    gridCat.pinned = pinnedIdx;
+
+    /* Onglets pour les autres catégories */
+    var others = [];
+    config.categories.forEach(function (cat, ci) { if (ci !== pinnedIdx) others.push(ci); });
+    if (!others.length) return;
+    var activeCat = others.indexOf(config.activeCategory) >= 0 ? config.activeCategory : others[0];
+    others.forEach(function (ci, tabIndex) {
+      var tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "bm-tab" + (ci === activeCat ? " active" : "");
+      tab.textContent = config.categories[ci].name;
+      tab.setAttribute("data-cat", ci);
+      tab.style.setProperty("--tab-c", TAB_COLORS[tabIndex % TAB_COLORS.length]); /* couleur par position : 1er onglet=bleu, 2e=jaune, 3e=vert… */
+      tab.addEventListener("click", function () {
+        config.activeCategory = ci;
+        save();
+        renderBookmarks();
+      });
+      /* lâcher un favori sur la pilule = le déplacer dans cette catégorie */
+      tab.addEventListener("dragover", function (e) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; tab.classList.add("drop-target"); });
+      tab.addEventListener("dragleave", function () { tab.classList.remove("drop-target"); });
+      tab.addEventListener("drop", function (e) {
+        e.preventDefault();
+        tab.classList.remove("drop-target");
+        var data = null;
+        try { data = JSON.parse(e.dataTransfer.getData("text/plain")); } catch (err) {}
+        if (data) moveLink(data.cat, data.idx, ci, config.categories[ci].links.length);
+      });
+      tabs.appendChild(tab);
+    });
+    (config.categories[activeCat].links || []).forEach(function (link, li) {
+      grid.appendChild(makeTile(link, activeCat, li));
+    });
+    gridCat.tab = activeCat;
+  }
+
+  function renderBookmarkAdmin() {
+    var sel = $("bm-cat");
+    sel.innerHTML = "";
+    config.categories.forEach(function (cat, i) {
+      var o = document.createElement("option");
+      o.value = i;
+      o.textContent = cat.name;
+      sel.appendChild(o);
+    });
+    var host = $("bm-admin");
+    host.innerHTML = "";
+    config.categories.forEach(function (cat, ci) {
+      var box = document.createElement("div");
+      box.className = "bm-admin-cat";
+      var title = document.createElement("div");
+      title.className = "cat-title";
+      var span = document.createElement("span");
+      span.textContent = cat.name + " (" + cat.links.length + ")";
+      var delCat = document.createElement("button");
+      delCat.className = "btn danger";
+      delCat.textContent = "Supprimer";
+      delCat.addEventListener("click", function () {
+        if (!confirm('Supprimer la catégorie « ' + cat.name + ' » et ses ' + cat.links.length + " marque-page(s) ?")) return;
+        config.categories.splice(ci, 1);
+        save(); renderBookmarks(); renderBookmarkAdmin();
+      });
+      title.appendChild(span);
+      title.appendChild(delCat);
+      box.appendChild(title);
+      cat.links.forEach(function (link, li) {
+        var row = document.createElement("div");
+        row.className = "bm-admin-link";
+        row.appendChild(siteIcon(link, true));
+        var label = document.createElement("span");
+        label.textContent = link.name + " ";
+        var url = document.createElement("span");
+        url.className = "url";
+        url.textContent = link.url;
+        var del = document.createElement("button");
+        del.className = "btn danger";
+        del.textContent = "✕";
+        del.title = "Supprimer ce marque-page";
+        del.addEventListener("click", function () {
+          cat.links.splice(li, 1);
+          save(); renderBookmarks(); renderBookmarkAdmin();
+        });
+        label.appendChild(url);
+        row.appendChild(label);
+        row.appendChild(del);
+        box.appendChild(row);
+      });
+      host.appendChild(box);
+    });
+  }
+
+  $("bm-add").addEventListener("click", function () {
+    var name = $("bm-name").value.trim();
+    var url = normalizeUrl($("bm-url").value);
+    var ci = parseInt($("bm-cat").value, 10);
+    if (!name || !url) { toast("Titre et URL requis"); return; }
+    if (isNaN(ci) || !config.categories[ci]) { toast("Crée d'abord une catégorie"); return; }
+    config.categories[ci].links.push({ name: name, url: url });
+    $("bm-name").value = "";
+    $("bm-url").value = "";
+    save(); renderBookmarks(); renderBookmarkAdmin();
+    toast("Marque-page ajouté");
+  });
+  $("cat-add").addEventListener("click", function () {
+    var name = $("cat-name").value.trim();
+    if (!name) { toast("Nom de catégorie requis"); return; }
+    config.categories.push({ name: name, links: [] });
+    $("cat-name").value = "";
+    save(); renderBookmarks(); renderBookmarkAdmin();
+    toast("Catégorie créée");
+  });
+
+  /* ---------- Panneau de configuration ---------- */
+  function openConfig() {
+    $("config-panel").classList.add("open");
+    $("config-overlay").classList.add("open");
+  }
+  function closeConfig() {
+    $("config-panel").classList.remove("open");
+    $("config-overlay").classList.remove("open");
+  }
+  $("config-btn").addEventListener("click", openConfig);
+  $("config-close").addEventListener("click", closeConfig);
+  $("config-overlay").addEventListener("click", closeConfig);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeConfig(); hideCtx(); }
+  });
+
+  /* ---------- Thème clair/sombre selon le mode Windows ---------- */
+  (function () {
+    var mq = window.matchMedia("(prefers-color-scheme: dark)");
+    var apply = function () {
+      document.documentElement.classList.toggle("light", !mq.matches);
+    };
+    if (mq.addEventListener) mq.addEventListener("change", apply);
+    else if (mq.addListener) mq.addListener(apply); /* anciens navigateurs */
+    apply();
+  })();
+
+  /* ---------- Export / import de la configuration ---------- */
+  $("cfg-export").addEventListener("click", function () {
+    var data = localStorage.getItem(STORAGE_KEY) || JSON.stringify(config);
+    var blob = new Blob([data], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "page-demarrage-config.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    toast("Configuration exportée (page-demarrage-config.json)");
+  });
+  $("cfg-import-btn").addEventListener("click", function () { $("cfg-import").click(); });
+  $("cfg-import").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var data = JSON.parse(reader.result);
+        if (!data || typeof data !== "object" || !Array.isArray(data.categories)) throw new Error("format invalide");
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        toast("Configuration importée — rechargement…");
+        setTimeout(function () { window.location.reload(); }, 600);
+      } catch (err) {
+        toast("Fichier invalide : JSON de configuration attendu");
+      }
+      e.target.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  /* ---------- Init ---------- */
+  renderEngine();
+  applyBackground();
+  applyBgEffects();
+  renderWeather();
+  refreshWeather();
+  renderWeatherSitesEditor();
+  applyTextModeWidth();
+  applyCornerBtns();
+  /* Sections ⚙ en accordéon : clic sur le titre pour déplier/replier, 1ʳᵉ ouverte par défaut */
+  document.querySelectorAll(".cfg-section").forEach(function (sec, i) {
+    /* ouverts par défaut : 1ʳᵉ section + Sauvegarde des paramètres */
+    var h2 = sec.querySelector("h2");
+    if (i === 0 || (h2 && /sauvegarde/i.test(h2.textContent))) sec.classList.add("open");
+    h2.addEventListener("click", function () { sec.classList.toggle("open"); });
+  });
+  setInterval(refreshWeather, 10 * 60 * 1000); /* mise à jour toutes les 10 min */
+  renderBookmarks();
+  renderBookmarkAdmin();
+  initDnD();
+})();
+</script>
+</body>
+</html>
