@@ -182,12 +182,15 @@ try {
   /* Panneau latéral des sous-sites */
   #submenu-panel {
     position: fixed; top: 0; right: 0; bottom: 0; width: 300px; max-width: 85vw;
-    background: var(--panel-strong);
+    background: rgba(18, 20, 28, 0.58);
+    backdrop-filter: blur(18px) saturate(1.25);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
     border-left: 1px solid var(--panel-border);
     box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
     z-index: 90; padding: 16px; overflow-y: auto;
     transform: translateX(0); transition: transform 0.2s ease;
   }
+  html.light #submenu-panel { background: rgba(255, 255, 255, 0.52); }
   #submenu-panel.hidden { transform: translateX(105%); pointer-events: none; }
   .sm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .sm-head h3 { font-size: 15px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2458,4 +2461,4 @@ try {
 })();
 </script>
 </body>
-</html>
+</html>	
