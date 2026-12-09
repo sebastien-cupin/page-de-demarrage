@@ -178,6 +178,7 @@ try {
   .dot.wikipedia { background: #3366cc; }
   .dot.cnrtl { background: #cc2233; }
   .dot.google { background: #4285f4; }
+  .dot.eduscol { background: #1f4e79; }
   #search-submit {
     background: rgba(255, 255, 255, 0.07);
     border: 1px solid var(--panel-border);
@@ -334,15 +335,17 @@ try {
     top: 18px; left: 18px;
     z-index: 40;
     min-width: 240px;
-    background: var(--panel);
+    background: rgba(20, 22, 30, var(--wop, 0.35)); /* transparence réglable dans ⚙ (variable --wop) */
     border: 1px solid var(--panel-border);
     border-radius: 14px;
     padding: 10px 14px 12px;
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
     transition: opacity 0.25s, transform 0.25s;
   }
+  html.light #weather { background: rgba(255, 255, 255, var(--wop, 0.35)); }
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; } /* en classe pour que l'accordéon masque la ligne repliée */
   #weather.hidden { opacity: 0; pointer-events: none; transform: translateY(-8px); }
   .weather-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -719,7 +722,7 @@ try {
 
   <form class="search-wrap" id="search-form">
     <input type="text" id="search-input" placeholder="Rechercher sur le web…" autocomplete="off" autofocus>
-    <button type="button" id="engine-toggle" title="Moteur de recherche : clic = suivant · clic droit = choisir · Alt+1..5 = direct · Ctrl+E = suivant · préfixes !d (DDG), !g (Google.fr), !m (Mistral), !w (Wikipédia), !c (CNRTL)">
+    <button type="button" id="engine-toggle" title="Moteur de recherche : clic = suivant · clic droit = choisir · Alt+1..6 = direct · Ctrl+E = suivant · préfixes !d (DDG), !g (Google.fr), !m (Mistral), !w (Wikipédia), !c (CNRTL), !é (éduscol)">
       <span id="engine-name"></span>
     </button>
     <button type="submit" id="search-submit" title="Rechercher">➤</button>
@@ -766,6 +769,10 @@ try {
         <input type="checkbox" id="weather-btn-toggle">
         Bouton 🌦️ en bas à droite (afficher/masquer la météo)
       </label>
+      <div class="slider-row">
+        <span style="font-size:13px;">Transparence du fond du widget : <b id="wop-val">35&nbsp;%</b></span>
+        <input type="range" id="wop-range" min="10" max="90" step="5" value="35" style="flex:1;min-width:140px;" title="Opacité du fond du widget météo (10 % = très transparent, 90 % = presque opaque)">
+      </div>
       <div id="weather-sites"></div>
       <div class="ws-add">
         <input id="ws-add-name" placeholder="Ville (ex. Lille)" title="Nom du lieu">
@@ -917,9 +924,10 @@ try {
     mistral:    { label: "Mistral AI",  url: "https://chat.mistral.ai/chat?q=" },
     wikipedia:  { label: "Wikipédia",   url: "https://fr.wikipedia.org/w/index.php?search=" },
     cnrtl:      { label: "CNRTL",       url: "https://www.cnrtl.fr/definition/" },
-    google:     { label: "Google",      url: "https://www.google.fr/search?q=" }
+    google:     { label: "Google",      url: "https://www.google.fr/search?q=" },
+    eduscol:    { label: "éduscol",     url: "https://eduscol.education.gouv.fr/spip.php?page=recherche&recherche=" }
   };
-  var ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl", "google"];
+  var ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl", "google", "eduscol"];
 
   var DEFAULTS = {
     engine: "duckduckgo",
@@ -938,6 +946,7 @@ try {
     textModeWidthPct: 97, /* largeur du tableau de liens en mode "text", en % de la largeur écran */
     showWeather: true,
     showEnginePill: true,   /* pastille du moteur dans le champ de recherche */
+    weatherOpacity: 35,     /* transparence du fond du widget météo, en % (10–90) */
     showWeatherBtn: true,   /* bouton 🌦️ en bas à droite */
     showRandomBgBtn: true,  /* bouton 🎲 (fond aléatoire) en bas à droite */
     weatherCity: 0,
@@ -1258,11 +1267,11 @@ try {
     e.preventDefault();
     var q = $("search-input").value.trim();
     if (!q) { $("search-input").focus(); return; }
-    /* préfixe bang : !d=DuckDuckGo, !g=Google.fr, !m=Mistral, !w=Wikipédia, !c=CNRTL → recherche directe avec ce moteur */
-    var bang = /^!([dgmwc])\s+/i.exec(q);
+    /* préfixe bang : !d=DuckDuckGo, !g=Google.fr, !m=Mistral, !w=Wikipédia, !c=CNRTL, !é/!e=éduscol → recherche directe avec ce moteur */
+    var bang = /^!([dgmwceé])\s+/iu.exec(q);
     if (bang) {
-      var map = { d: "duckduckgo", g: "google", m: "mistral", w: "wikipedia", c: "cnrtl" };
-      q = q.replace(/^![dgmwc]\s+/i, "");
+      var map = { d: "duckduckgo", g: "google", m: "mistral", w: "wikipedia", c: "cnrtl", "é": "eduscol", e: "eduscol" };
+      q = q.replace(/^![dgmwceé]\s+/i, "");
       setEngine(map[bang[1].toLowerCase()]);
       toast("Moteur : " + ENGINES[config.engine].label);
       if (!q) { $("search-input").focus(); return; }
@@ -1276,8 +1285,8 @@ try {
       $("search-input").focus();
       return;
     }
-    /* Alt+1..5 = moteur direct (1=DuckDuckGo, 2=Mistral, 3=Wikipédia, 4=CNRTL, 5=Google) */
-    if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-5]$/.test(e.key) && !$("config-panel").classList.contains("open")) {
+    /* Alt+1..6 = moteur direct (1=DuckDuckGo, 2=Mistral, 3=Wikipédia, 4=CNRTL, 5=Google, 6=éduscol) */
+    if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-6]$/.test(e.key) && !$("config-panel").classList.contains("open")) {
       e.preventDefault();
       var k = ENGINE_ORDER[parseInt(e.key, 10) - 1];
       if (k) { setEngine(k); toast("Moteur : " + ENGINES[k].label); }
@@ -1858,6 +1867,18 @@ try {
   }
   $("engine-pill-toggle").addEventListener("change", function () { config.showEnginePill = this.checked; save(); applyEnginePill(); });
 
+  /* Transparence du fond du widget météo (curseur dédié) */
+  function applyWeatherOpacity() {
+    var pct = Math.min(90, Math.max(10, parseInt(config.weatherOpacity, 10) || 35));
+    document.documentElement.style.setProperty("--wop", (pct / 100).toFixed(2));
+    $("wop-range").value = pct;
+    $("wop-val").textContent = pct + " %";
+  }
+  $("wop-range").addEventListener("input", function () {
+    config.weatherOpacity = parseInt(this.value, 10);
+    save(); applyWeatherOpacity();
+  });
+
   /* ---------- Menu contextuel personnalisé (clic droit) ---------- */
   var ctxMenu = $("ctx-menu");
   function hideCtx() { ctxMenu.classList.add("hidden"); }
@@ -2294,6 +2315,7 @@ try {
   applyTextModeWidth();
   applyCornerBtns();
   applyEnginePill();
+  applyWeatherOpacity();
   /* Sections ⚙ en accordéon : clic sur le titre pour déplier/replier, 1ʳᵉ ouverte par défaut */
   document.querySelectorAll(".cfg-section").forEach(function (sec, i) {
     /* ouverts par défaut : 1ʳᵉ section + Sauvegarde des paramètres */
