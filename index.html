@@ -179,6 +179,28 @@ try {
   .dot.cnrtl { background: #cc2233; }
   .dot.google { background: #4285f4; }
   .dot.eduscol { background: #1f4e79; }
+  /* Panneau latéral des sous-sites */
+  #submenu-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 300px; max-width: 85vw;
+    background: var(--panel-strong);
+    border-left: 1px solid var(--panel-border);
+    box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
+    z-index: 90; padding: 16px; overflow-y: auto;
+    transform: translateX(0); transition: transform 0.2s ease;
+  }
+  #submenu-panel.hidden { transform: translateX(105%); pointer-events: none; }
+  .sm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .sm-head h3 { font-size: 15px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sm-close { background: none; border: none; color: var(--text-dim); cursor: pointer; font-size: 14px; padding: 4px 8px; border-radius: 6px; }
+  #sm-close:hover { color: var(--text); background: rgba(128, 128, 128, 0.2); }
+  #sm-list a {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; margin-bottom: 6px;
+    border: 1px solid var(--panel-border); border-radius: 10px;
+    color: var(--text); text-decoration: none; font-size: 13.5px;
+    background: rgba(128, 128, 128, 0.06);
+  }
+  #sm-list a:hover { background: rgba(128, 128, 128, 0.16); }
+  #sm-list a .sm-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .eng-mv { margin-left: auto; display: flex; gap: 2px; }
   .eng-mv button {
     background: none; border: none; color: var(--text-dim); cursor: pointer;
@@ -801,6 +823,10 @@ try {
         <input type="checkbox" id="bm-textmode-toggle">
         Noms seuls (sans icônes ni cadres) — cliquer sur le nom ouvre le site
       </label>
+      <label class="radio-line">
+        <input type="checkbox" id="submenu-toggle">
+        Sous-menus latéraux : un favori avec sous-sites ouvre un panneau à droite au lieu du site
+      </label>
       <div class="cfg-row tmw-row">
         <span style="font-size:13px;">Largeur du tableau (mode noms seuls) : <b id="tmw-val">97&nbsp;%</b></span>
         <input type="range" id="tmw-range" min="50" max="100" step="1" value="97" style="flex:1;min-width:140px;" title="Largeur du tableau de liens en % de l'écran">
@@ -896,11 +922,20 @@ try {
 <div class="toast" id="toast"></div>
 <div id="ctx-menu" class="hidden"></div>
 
+<aside id="submenu-panel" class="hidden" aria-label="Sous-sites">
+  <div class="sm-head">
+    <h3 id="sm-title"></h3>
+    <button type="button" id="sm-close" title="Fermer">✕</button>
+  </div>
+  <div id="sm-list"></div>
+</aside>
+
 <div id="bm-edit-overlay" class="hidden">
   <div id="bm-edit-modal">
     <h3>✏️ Modifier le favori</h3>
     <input type="text" id="bm-edit-name" placeholder="Titre">
     <input type="text" id="bm-edit-url" placeholder="https://…">
+    <textarea id="bm-edit-subs" rows="3" placeholder="Sous-sites (optionnel, un par ligne : Nom | URL) — ex.&#10;Édubase | https://edubase.eduscol.education.fr/"></textarea>
     <div class="bm-edit-actions">
       <button type="button" class="btn ghost" id="bm-edit-cancel">Annuler</button>
       <button type="button" class="btn" id="bm-edit-save">Enregistrer</button>
@@ -969,6 +1004,7 @@ try {
     hideFavIcons: false,
     showBmNames: true,
     displayMode: "icons", /* "icons" = tuiles avec icônes, "text" = noms seuls cliquables sans cadre */
+    submenuEnabled: false, /* si true : un favori avec subs ouvre un panneau latéral au lieu de naviguer */
     textModeWidthPct: 97, /* largeur du tableau de liens en mode "text", en % de la largeur écran */
     showWeather: true,
     showEnginePill: true,   /* pastille du moteur dans le champ de recherche */
@@ -1876,6 +1912,7 @@ try {
   });
   $("bm-names-toggle").addEventListener("change", function () { config.showBmNames = this.checked; save(); renderBookmarks(); });
   $("bm-textmode-toggle").addEventListener("change", function () { config.displayMode = this.checked ? "text" : "icons"; save(); renderBookmarks(); });
+  $("submenu-toggle").addEventListener("change", function () { config.submenuEnabled = this.checked; save(); renderBookmarks(); });
   function applyTextModeWidth() {
     var pct = Math.min(100, Math.max(50, parseInt(config.textModeWidthPct, 10) || 97));
     document.documentElement.style.setProperty("--tmw", pct + "vw");
@@ -1957,6 +1994,7 @@ try {
     editing = { cat: cat, idx: idx };
     $("bm-edit-name").value = link.name;
     $("bm-edit-url").value = link.url;
+    $("bm-edit-subs").value = (link.subs || []).map(function (s) { return s.name + " | " + s.url; }).join("\n");
     $("bm-edit-overlay").classList.remove("hidden");
     $("bm-edit-name").focus();
   }
@@ -1966,7 +2004,18 @@ try {
     var name = $("bm-edit-name").value.trim();
     var url = normalizeUrl($("bm-edit-url").value);
     if (!name || !url) { toast("Titre et URL requis"); return; }
-    config.categories[editing.cat].links[editing.idx] = { name: name, url: url };
+    /* sous-sites : une par ligne « Nom | URL » */
+    var subs = [];
+    $("bm-edit-subs").value.split("\n").forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var parts = line.split("|");
+      var u = normalizeUrl((parts[1] || "").trim());
+      if (u) subs.push({ name: (parts[0] || "").trim() || u, url: u });
+    });
+    var obj = { name: name, url: url };
+    if (subs.length) obj.subs = subs;
+    config.categories[editing.cat].links[editing.idx] = obj;
     save(); renderBookmarks(); renderBookmarkAdmin(); closeBmEdit();
     toast("Favori modifié");
   });
@@ -2076,6 +2125,13 @@ try {
     a.target = "_blank"; /* les favoris s'ouvrent dans un nouvel onglet, la page de démarrage reste ouverte */
     a.rel = "noopener";
     a.title = link.name + " — " + link.url;
+    /* si sous-menu activé et le favori a des sous-sites : clic = panneau latéral, pas de navigation */
+    a.addEventListener("click", function (e) {
+      if (config.submenuEnabled && link.subs && link.subs.length) {
+        e.preventDefault();
+        openSubmenu(link);
+      }
+    });
     if (cat !== undefined) {
       a.setAttribute("data-cat", cat);
       a.setAttribute("data-link", idx);
@@ -2098,6 +2154,30 @@ try {
     a.appendChild(name);
     return a;
   }
+
+  /* ---------- Panneau latéral des sous-sites ---------- */
+  function openSubmenu(link) {
+    $("sm-title").textContent = link.name;
+    var list = $("sm-list");
+    list.innerHTML = "";
+    (link.subs || []).forEach(function (s) {
+      var a = document.createElement("a");
+      a.href = s.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.title = (s.name ? s.name + " — " : "") + s.url;
+      var nm = document.createElement("span");
+      nm.className = "sm-name";
+      nm.textContent = s.name || s.url;
+      a.appendChild(nm);
+      a.addEventListener("click", function () { closeSubmenu(); });
+      list.appendChild(a);
+    });
+    $("submenu-panel").classList.remove("hidden");
+  }
+  function closeSubmenu() { $("submenu-panel").classList.add("hidden"); }
+  $("sm-close").addEventListener("click", closeSubmenu);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSubmenu(); });
 
   /* ---------- Glisser-déposer des favoris ---------- */
   function clearDropMarks() {
@@ -2155,6 +2235,7 @@ try {
     var textMode = config.displayMode === "text";
     document.body.classList.toggle("text-mode", textMode);
     $("bm-textmode-toggle").checked = textMode;
+    $("submenu-toggle").checked = config.submenuEnabled === true;
     tabs.innerHTML = "";
     grid.innerHTML = "";
     pgrid.innerHTML = "";
