@@ -179,6 +179,12 @@ try {
   .dot.cnrtl { background: #cc2233; }
   .dot.google { background: #4285f4; }
   .dot.eduscol { background: #1f4e79; }
+  .eng-mv { margin-left: auto; display: flex; gap: 2px; }
+  .eng-mv button {
+    background: none; border: none; color: var(--text-dim); cursor: pointer;
+    font-size: 10px; padding: 2px 5px; border-radius: 4px; line-height: 1;
+  }
+  .eng-mv button:hover { color: var(--text); background: rgba(128, 128, 128, 0.25); }
   #search-submit {
     background: rgba(255, 255, 255, 0.07);
     border: 1px solid var(--panel-border);
@@ -927,10 +933,30 @@ try {
     google:     { label: "Google",      url: "https://www.google.fr/search?q=" },
     eduscol:    { label: "éduscol",     url: "https://eduscol.education.gouv.fr/spip.php?page=recherche&recherche=" }
   };
-  var ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl", "google", "eduscol"];
+  var DEFAULT_ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl", "google", "eduscol"];
+  /* Ordre des moteurs personnalisable (config.engineOrder) ; retombe sur l'ordre par défaut si invalide */
+  function engineOrder() {
+    var o = config.engineOrder;
+    if (Array.isArray(o) && o.length === DEFAULT_engineOrder().length && o.every(function (k) { return !!ENGINES[k]; })) {
+      var seen = {};
+      for (var i = 0; i < o.length; i++) { if (seen[o[i]]) return DEFAULT_ENGINE_ORDER; seen[o[i]] = 1; }
+      return o;
+    }
+    return DEFAULT_ENGINE_ORDER;
+  }
+  function moveEngine(key, dir) {
+    var o = engineOrder().slice();
+    var i = o.indexOf(key), j = i + dir;
+    if (i < 0 || j < 0 || j >= o.length) return;
+    var t = o[i]; o[i] = o[j]; o[j] = t;
+    config.engineOrder = o;
+    save(); renderEngine();
+  }
 
   var DEFAULTS = {
     engine: "duckduckgo",
+    engineOrder: null, /* ordre personnalisé des moteurs (null = ordre par défaut) */
+
     background: "",
     unsplashKey: "",
     unsplashUser: "",
@@ -1224,7 +1250,7 @@ try {
     $("engine-name").textContent = eng.label;
     var list = $("engine-list");
     list.innerHTML = "";
-    ENGINE_ORDER.forEach(function (key) {
+    engineOrder().forEach(function (key) {
       var label = document.createElement("label");
       label.className = "radio-line" + (key === config.engine ? " selected" : "");
       label.setAttribute("data-engine", key);
@@ -1242,6 +1268,17 @@ try {
       label.appendChild(input);
       label.appendChild(dot);
       label.appendChild(document.createTextNode(" " + ENGINES[key].label));
+      /* boutons ▲▼ pour réordonner les moteurs */
+      var mv = document.createElement("span");
+      mv.className = "eng-mv";
+      var up = document.createElement("button");
+      up.type = "button"; up.className = "eng-up"; up.textContent = "▲"; up.title = "Monter ce moteur";
+      var dn = document.createElement("button");
+      dn.type = "button"; dn.className = "eng-down"; dn.textContent = "▼"; dn.title = "Descendre ce moteur";
+      up.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); moveEngine(key, -1); });
+      dn.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); moveEngine(key, 1); });
+      mv.appendChild(up); mv.appendChild(dn);
+      label.appendChild(mv);
       list.appendChild(label);
     });
   }
@@ -1251,14 +1288,14 @@ try {
     save(); renderEngine();
   }
   $("engine-toggle").addEventListener("click", function () {
-    var i = ENGINE_ORDER.indexOf(config.engine);
-    setEngine(ENGINE_ORDER[(i + 1) % ENGINE_ORDER.length]);
+    var i = engineOrder().indexOf(config.engine);
+    setEngine(engineOrder()[(i + 1) % engineOrder().length]);
     toast("Moteur : " + ENGINES[config.engine].label);
   });
   /* clic droit sur la pastille moteur = choix direct dans un menu */
   $("engine-toggle").addEventListener("contextmenu", function (e) {
     e.preventDefault();
-    var items = ENGINE_ORDER.map(function (k) {
+    var items = engineOrder().map(function (k) {
       return { label: (k === config.engine ? "✓ " : "") + ENGINES[k].label, action: function () { setEngine(k); toast("Moteur : " + ENGINES[k].label); } };
     });
     showCtx(e.clientX, e.clientY, items);
@@ -1288,15 +1325,15 @@ try {
     /* Alt+1..6 = moteur direct (1=DuckDuckGo, 2=Mistral, 3=Wikipédia, 4=CNRTL, 5=Google, 6=éduscol) */
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-6]$/.test(e.key) && !$("config-panel").classList.contains("open")) {
       e.preventDefault();
-      var k = ENGINE_ORDER[parseInt(e.key, 10) - 1];
+      var k = engineOrder()[parseInt(e.key, 10) - 1];
       if (k) { setEngine(k); toast("Moteur : " + ENGINES[k].label); }
       return;
     }
     /* Ctrl+E = moteur suivant, depuis n'importe où */
     if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "e" || e.key === "E") && !$("config-panel").classList.contains("open")) {
       e.preventDefault();
-      var i = ENGINE_ORDER.indexOf(config.engine);
-      setEngine(ENGINE_ORDER[(i + 1) % ENGINE_ORDER.length]);
+      var i = engineOrder().indexOf(config.engine);
+      setEngine(engineOrder()[(i + 1) % engineOrder().length]);
       toast("Moteur : " + ENGINES[config.engine].label);
       return;
     }
