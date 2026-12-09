@@ -2073,6 +2073,8 @@ try {
     var a = document.createElement("a");
     a.className = "bm-tile";
     a.href = link.url;
+    a.target = "_blank"; /* les favoris s'ouvrent dans un nouvel onglet, la page de démarrage reste ouverte */
+    a.rel = "noopener";
     a.title = link.name + " — " + link.url;
     if (cat !== undefined) {
       a.setAttribute("data-cat", cat);
