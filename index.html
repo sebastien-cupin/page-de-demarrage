@@ -177,6 +177,7 @@ try {
   .dot.mistral { background: var(--accent); }
   .dot.wikipedia { background: #3366cc; }
   .dot.cnrtl { background: #cc2233; }
+  .dot.google { background: #4285f4; }
   #search-submit {
     background: rgba(255, 255, 255, 0.07);
     border: 1px solid var(--panel-border);
@@ -718,7 +719,7 @@ try {
 
   <form class="search-wrap" id="search-form">
     <input type="text" id="search-input" placeholder="Rechercher sur le web…" autocomplete="off" autofocus>
-    <button type="button" id="engine-toggle" title="Changer de moteur de recherche">
+    <button type="button" id="engine-toggle" title="Moteur de recherche : clic = suivant · clic droit = choisir · Alt+1..5 = direct · Ctrl+E = suivant · préfixes !d (DDG), !g (Google.fr), !m (Mistral), !w (Wikipédia), !c (CNRTL)">
       <span id="engine-name"></span>
     </button>
     <button type="submit" id="search-submit" title="Rechercher">➤</button>
@@ -749,6 +750,10 @@ try {
     <div class="cfg-section">
       <h2>Moteur de recherche</h2>
       <div id="engine-list"></div>
+      <label class="radio-line">
+        <input type="checkbox" id="engine-pill-toggle">
+        Afficher la pastille du moteur dans le champ de recherche
+      </label>
     </div>
 
     <div class="cfg-section">
@@ -911,9 +916,10 @@ try {
     duckduckgo: { label: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
     mistral:    { label: "Mistral AI",  url: "https://chat.mistral.ai/chat?q=" },
     wikipedia:  { label: "Wikipédia",   url: "https://fr.wikipedia.org/w/index.php?search=" },
-    cnrtl:      { label: "CNRTL",       url: "https://www.cnrtl.fr/definition/" }
+    cnrtl:      { label: "CNRTL",       url: "https://www.cnrtl.fr/definition/" },
+    google:     { label: "Google",      url: "https://www.google.fr/search?q=" }
   };
-  var ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl"];
+  var ENGINE_ORDER = ["duckduckgo", "mistral", "wikipedia", "cnrtl", "google"];
 
   var DEFAULTS = {
     engine: "duckduckgo",
@@ -931,6 +937,7 @@ try {
     displayMode: "icons", /* "icons" = tuiles avec icônes, "text" = noms seuls cliquables sans cadre */
     textModeWidthPct: 97, /* largeur du tableau de liens en mode "text", en % de la largeur écran */
     showWeather: true,
+    showEnginePill: true,   /* pastille du moteur dans le champ de recherche */
     showWeatherBtn: true,   /* bouton 🌦️ en bas à droite */
     showRandomBgBtn: true,  /* bouton 🎲 (fond aléatoire) en bas à droite */
     weatherCity: 0,
@@ -1229,15 +1236,37 @@ try {
       list.appendChild(label);
     });
   }
+  function setEngine(key) {
+    if (!ENGINES[key]) return;
+    config.engine = key;
+    save(); renderEngine();
+  }
   $("engine-toggle").addEventListener("click", function () {
     var i = ENGINE_ORDER.indexOf(config.engine);
-    config.engine = ENGINE_ORDER[(i + 1) % ENGINE_ORDER.length];
-    save(); renderEngine();
+    setEngine(ENGINE_ORDER[(i + 1) % ENGINE_ORDER.length]);
+    toast("Moteur : " + ENGINES[config.engine].label);
+  });
+  /* clic droit sur la pastille moteur = choix direct dans un menu */
+  $("engine-toggle").addEventListener("contextmenu", function (e) {
+    e.preventDefault();
+    var items = ENGINE_ORDER.map(function (k) {
+      return { label: (k === config.engine ? "✓ " : "") + ENGINES[k].label, action: function () { setEngine(k); toast("Moteur : " + ENGINES[k].label); } };
+    });
+    showCtx(e.clientX, e.clientY, items);
   });
   $("search-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var q = $("search-input").value.trim();
     if (!q) { $("search-input").focus(); return; }
+    /* préfixe bang : !d=DuckDuckGo, !g=Google.fr, !m=Mistral, !w=Wikipédia, !c=CNRTL → recherche directe avec ce moteur */
+    var bang = /^!([dgmwc])\s+/i.exec(q);
+    if (bang) {
+      var map = { d: "duckduckgo", g: "google", m: "mistral", w: "wikipedia", c: "cnrtl" };
+      q = q.replace(/^![dgmwc]\s+/i, "");
+      setEngine(map[bang[1].toLowerCase()]);
+      toast("Moteur : " + ENGINES[config.engine].label);
+      if (!q) { $("search-input").focus(); return; }
+    }
     $("search-input").value = ""; /* champ vidé après la recherche */
     window.location.href = ENGINES[config.engine].url + encodeURIComponent(q);
   });
@@ -1245,6 +1274,22 @@ try {
     if (e.key === "/" && document.activeElement !== $("search-input") && !$("config-panel").classList.contains("open")) {
       e.preventDefault();
       $("search-input").focus();
+      return;
+    }
+    /* Alt+1..5 = moteur direct (1=DuckDuckGo, 2=Mistral, 3=Wikipédia, 4=CNRTL, 5=Google) */
+    if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-5]$/.test(e.key) && !$("config-panel").classList.contains("open")) {
+      e.preventDefault();
+      var k = ENGINE_ORDER[parseInt(e.key, 10) - 1];
+      if (k) { setEngine(k); toast("Moteur : " + ENGINES[k].label); }
+      return;
+    }
+    /* Ctrl+E = moteur suivant, depuis n'importe où */
+    if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "e" || e.key === "E") && !$("config-panel").classList.contains("open")) {
+      e.preventDefault();
+      var i = ENGINE_ORDER.indexOf(config.engine);
+      setEngine(ENGINE_ORDER[(i + 1) % ENGINE_ORDER.length]);
+      toast("Moteur : " + ENGINES[config.engine].label);
+      return;
     }
   });
 
@@ -1806,6 +1851,13 @@ try {
   $("weather-btn-toggle").addEventListener("change", function () { config.showWeatherBtn = this.checked; save(); applyCornerBtns(); });
   $("randombg-btn-toggle").addEventListener("change", function () { config.showRandomBgBtn = this.checked; save(); applyCornerBtns(); });
 
+  /* Pastille du moteur dans le champ de recherche (masquable) */
+  function applyEnginePill() {
+    $("engine-toggle").style.display = config.showEnginePill === false ? "none" : "";
+    $("engine-pill-toggle").checked = config.showEnginePill !== false;
+  }
+  $("engine-pill-toggle").addEventListener("change", function () { config.showEnginePill = this.checked; save(); applyEnginePill(); });
+
   /* ---------- Menu contextuel personnalisé (clic droit) ---------- */
   var ctxMenu = $("ctx-menu");
   function hideCtx() { ctxMenu.classList.add("hidden"); }
@@ -2241,6 +2293,7 @@ try {
   renderWeatherSitesEditor();
   applyTextModeWidth();
   applyCornerBtns();
+  applyEnginePill();
   /* Sections ⚙ en accordéon : clic sur le titre pour déplier/replier, 1ʳᵉ ouverte par défaut */
   document.querySelectorAll(".cfg-section").forEach(function (sec, i) {
     /* ouverts par défaut : 1ʳᵉ section + Sauvegarde des paramètres */
