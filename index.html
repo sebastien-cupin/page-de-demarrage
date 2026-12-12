@@ -1027,7 +1027,8 @@ try {
         { name: "Gmail",    url: "https://mail.google.com" },
         { name: "Calendar", url: "https://calendar.google.com" },
         { name: "Notion",   url: "https://www.notion.so" }
-      ]}
+      ]},
+      { name: "Achat", links: [] }
     ]
   };
 
@@ -1059,6 +1060,10 @@ try {
       if (!Array.isArray(cfg.categories)) cfg.categories = [];
       if (!cfg.faviconsV5 || typeof cfg.faviconsV5 !== "object") cfg.faviconsV5 = {};
       if (!Array.isArray(cfg.weatherSites)) cfg.weatherSites = JSON.parse(JSON.stringify(DEFAULT_WEATHER_SITES));
+      /* migration : ajoute la categorie Achat si elle manque (ajoutee apres Tech/Perso) */
+      if (!cfg.categories.some(function (c) { return c && c.name === "Achat"; })) {
+        cfg.categories.push({ name: "Achat", links: [] });
+      }
       return cfg;
     } catch (e) {
       return JSON.parse(JSON.stringify(DEFAULTS));
