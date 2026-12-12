@@ -1097,11 +1097,15 @@ try {
     });
   }
   function normalizeUrl(u) {
-    u = u.trim();
-    if (!u) return "";
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u; /* garde about:, mailto:, etc. */
-    return u;
-  }
+      u = u.trim();
+      if (!u) return "";
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) {
+        /* page ouverte en file:// : lien relatif autorise (page HTML locale voisine) */
+        if (location.protocol === "file:") return u;
+        u = "https://" + u; /* garde about:, mailto:, etc. */
+      }
+      return u;
+    }
   function tileColor(name) {
     var palette = ["#ff7a18", "#4f8cff", "#2fbf71", "#a06bff", "#ff5470", "#00b8d9", "#e8b93c", "#7a6bff"];
     var h = 0;
